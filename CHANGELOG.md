@@ -11,6 +11,12 @@ library release can read every format version with the same major number
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-11-14
+
+### Added
+- `raybotic.calibration/1` schema (`schemas/calibration.json`) for storing named calibration results (`calibrations/<name>`) with refined `poses`, 3D `spheres`, and `observations`.
+- Updated generated C++ (`schemas.hpp`) and Python (`schema_api.py`) typed APIs, added `raybotic::scan::schemas::calibration` helper in `schema_helpers.hpp`, and added calibration schema validation in `schema_api_test.cpp`.
+
 ## [0.3.0] - 2026-11-03
 
 Writes and reads format version 1.0.
