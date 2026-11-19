@@ -1645,6 +1645,398 @@ SimulationScene.SERIES["registration"] = SimulationSceneRegistration
 
 
 @dataclass
+class Spatial:
+    """raybotic.spatial/1 (spatial).
+
+    Laser tracker work of a viewer's 'Spatial' panel: points (measured, recorded paths,
+    projected, constructed, reference points), groups of points and geometric features
+    (line, plane, circle, coordinate frame) with what they were built from. Positions
+    are in the scan's world frame, or for a reference node (attribute reference_frame)
+    in that reference system. Ids are unique across points, groups and features of one
+    node. Names and notes are string arrays, one entry per table row, because series
+    hold no strings. Every row's time = when the node was written. Lengths are metres.
+    """
+
+    SCHEMA: ClassVar[str] = "raybotic.spatial/1"
+    CATEGORY: ClassVar[str] = "spatial"
+    SERIES: ClassVar[dict[str, type]] = {}
+    #: What wrote the node, e.g. RayBotic Viewer 0.3.5
+    application: str
+    #: ISO 8601 UTC
+    modified: str | None = None
+    #: Name shown to the user, e.g. the reference system or the measurement
+    name: str | None = None
+    #: Set for a reference node: the name of the reference system (e.g. Zelle1, Drehtisch)
+    #: whose coordinates the points' positions are given in. Loading it creates one
+    #: reference group in that system
+    reference_frame: str | None = None
+    #: Tracker to world, 4x4 row-major rigid transform (x, y, z, 1); translation in m. The
+    #: pose the measurements were taken with (it may have been aligned to a reference
+    #: system). [m]
+    tracker_pose: list[float] | None = None
+    #: Name of each row of 'points'
+    point_names: list[str] | None = None
+    #: How each row of 'points' came about, e.g. 'P3 -> PL1', 'L1 x L2'; empty when none
+    point_notes: list[str] | None = None
+    #: Name of each row of 'groups'
+    group_names: list[str] | None = None
+    #: Name of each row of 'features'
+    feature_names: list[str] | None = None
+    #: How each row of 'features' was built, e.g. 'PL1 x PL2'; empty for fits to points only
+    feature_derivations: list[str] | None = None
+    #: Attributes the schema does not declare.
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    def to_attributes(self) -> dict[str, Any]:
+        return _to_attributes(self)
+
+    @classmethod
+    def from_attributes(cls, attributes: dict[str, Any]) -> "Spatial":
+        return _from_attributes(cls, attributes)
+
+    @classmethod
+    def read(cls, node) -> "Spatial":
+        """The attributes of a NodeReader."""
+        return _from_attributes(cls, node.attributes)
+
+    def add(self, scan, name: str):
+        """Adds the node `name` to a ScanWriter; returns its NodeWriter."""
+        return scan.add_node(name, self.SCHEMA, self.to_attributes())
+
+
+@dataclass
+class SpatialPoints:
+    """Series 'points' of raybotic.spatial/1 (inline), as columns.
+
+    One row per point.
+
+    Every column is a numpy array [count, *sample_shape]; optional columns
+    left None are not written.
+    """
+
+    SCHEMA: ClassVar[str] = "raybotic.spatial/1"
+    NAME: ClassVar[str] = "points"
+    STORAGE: ClassVar[str] = "inline"
+    #: Time stamps, int64 ns since the Unix epoch.
+    time: np.ndarray
+    point_id: np.ndarray
+    #: World position; for a reference node in the reference system. [m]. shape [3]
+    position: np.ndarray
+    #: Uncertainty the tracker reported; 0 when none. [m]
+    sigma: np.ndarray
+    #: 0 measured (delta-sigma), 1 streamed (reading of a recorded path), 2 projected onto a
+    #: plane, 3 constructed from features or moved, 4 reference point
+    origin: np.ndarray
+    visible: np.ndarray
+
+    def __len__(self) -> int:
+        return len(self.time)
+
+    def append_to(self, writer) -> None:
+        """Writes every sample to a SeriesWriter or SegmentedSeriesWriter."""
+        _append_columns(self, writer)
+
+    @classmethod
+    def read(cls, node, start: int = 0, count: int | None = None) -> "SpatialPoints":
+        """Samples [start, start + count) of a NodeReader's series (empty
+        columns when the node has none)."""
+        return _read_columns(cls, node, start, count)
+
+
+Spatial.SERIES["points"] = SpatialPoints
+
+@dataclass
+class SpatialGroups:
+    """Series 'groups' of raybotic.spatial/1 (inline), as columns.
+
+    One row per group of points (single measurements, recorded paths, fit inputs,
+    reference points).
+
+    Every column is a numpy array [count, *sample_shape]; optional columns
+    left None are not written.
+    """
+
+    SCHEMA: ClassVar[str] = "raybotic.spatial/1"
+    NAME: ClassVar[str] = "groups"
+    STORAGE: ClassVar[str] = "inline"
+    #: Time stamps, int64 ns since the Unix epoch.
+    time: np.ndarray
+    group_id: np.ndarray
+    visible: np.ndarray
+    #: A path recorded from the tracker's stream
+    path: np.ndarray
+    #: Reference group: feature_id of the frame of its reference system; 0 otherwise
+    reference_frame: np.ndarray
+
+    def __len__(self) -> int:
+        return len(self.time)
+
+    def append_to(self, writer) -> None:
+        """Writes every sample to a SeriesWriter or SegmentedSeriesWriter."""
+        _append_columns(self, writer)
+
+    @classmethod
+    def read(cls, node, start: int = 0, count: int | None = None) -> "SpatialGroups":
+        """Samples [start, start + count) of a NodeReader's series (empty
+        columns when the node has none)."""
+        return _read_columns(cls, node, start, count)
+
+
+Spatial.SERIES["groups"] = SpatialGroups
+
+@dataclass
+class SpatialMemberships:
+    """Series 'memberships' of raybotic.spatial/1 (inline), as columns.
+
+    Which groups a point belongs to: one row per point and group, a point's groups
+    oldest first.
+
+    Every column is a numpy array [count, *sample_shape]; optional columns
+    left None are not written.
+    """
+
+    SCHEMA: ClassVar[str] = "raybotic.spatial/1"
+    NAME: ClassVar[str] = "memberships"
+    STORAGE: ClassVar[str] = "inline"
+    #: Time stamps, int64 ns since the Unix epoch.
+    time: np.ndarray
+    point_id: np.ndarray
+    group_id: np.ndarray
+
+    def __len__(self) -> int:
+        return len(self.time)
+
+    def append_to(self, writer) -> None:
+        """Writes every sample to a SeriesWriter or SegmentedSeriesWriter."""
+        _append_columns(self, writer)
+
+    @classmethod
+    def read(cls, node, start: int = 0, count: int | None = None) -> "SpatialMemberships":
+        """Samples [start, start + count) of a NodeReader's series (empty
+        columns when the node has none)."""
+        return _read_columns(cls, node, start, count)
+
+
+Spatial.SERIES["memberships"] = SpatialMemberships
+
+@dataclass
+class SpatialFeatures:
+    """Series 'features' of raybotic.spatial/1 (inline), as columns.
+
+    One row per feature.
+
+    Every column is a numpy array [count, *sample_shape]; optional columns
+    left None are not written.
+    """
+
+    SCHEMA: ClassVar[str] = "raybotic.spatial/1"
+    NAME: ClassVar[str] = "features"
+    STORAGE: ClassVar[str] = "inline"
+    #: Time stamps, int64 ns since the Unix epoch.
+    time: np.ndarray
+    feature_id: np.ndarray
+    #: 0 line, 1 plane, 2 circle, 3 frame (u = X, v = Y, axis = Z)
+    kind: np.ndarray
+    #: line: a point on it; plane, circle: centre; frame: origin. [m]. shape [3]
+    origin: np.ndarray
+    #: line: unit direction; plane, circle: unit normal; frame: Z. shape [3]
+    axis: np.ndarray
+    #: plane, circle, frame: first in-plane axis (u x v = axis). shape [3]
+    u: np.ndarray
+    #: plane, circle, frame: second in-plane axis. shape [3]
+    v: np.ndarray
+    #: circle; 0 otherwise. [m]
+    radius: np.ndarray
+    #: Drawn extent: line t_min, t_max, 0, 0 along axis; plane u_min, u_max, v_min, v_max.
+    #: [m]. shape [4]
+    extent: np.ndarray
+    #: Fitted to points: the fit_* fields are meaningful
+    fitted: np.ndarray
+    #: Points (and circle centres) the fit used
+    fit_count: np.ndarray
+    #: Root mean square of the deviations. [m]
+    fit_rms: np.ndarray
+    #: Largest absolute deviation. [m]
+    fit_max_abs: np.ndarray
+    #: Form error: max - min of the signed deviations (straightness, flatness, roundness).
+    #: [m]
+    fit_form: np.ndarray
+    #: Frame / cross product from lines: length of their shortest connection; plane from
+    #: lines: the farthest a line end lies off it. [m]
+    gap: np.ndarray
+    #: End of the shortest connection on the first line. [m]. shape [3]
+    gap_a: np.ndarray
+    #: End of the shortest connection on the second line. [m]. shape [3]
+    gap_b: np.ndarray
+    #: Constructions: the angle between the inputs; 0 when none. [deg]
+    angle: np.ndarray
+    visible: np.ndarray
+    #: frame: a reference system; it stays put when the tracker is aligned to a reference
+    reference: np.ndarray
+
+    def __len__(self) -> int:
+        return len(self.time)
+
+    def append_to(self, writer) -> None:
+        """Writes every sample to a SeriesWriter or SegmentedSeriesWriter."""
+        _append_columns(self, writer)
+
+    @classmethod
+    def read(cls, node, start: int = 0, count: int | None = None) -> "SpatialFeatures":
+        """Samples [start, start + count) of a NodeReader's series (empty
+        columns when the node has none)."""
+        return _read_columns(cls, node, start, count)
+
+
+Spatial.SERIES["features"] = SpatialFeatures
+
+@dataclass
+class SpatialFeatureInputs:
+    """Series 'feature_inputs' of raybotic.spatial/1 (inline), as columns.
+
+    The points a feature was fitted to, in order.
+
+    Every column is a numpy array [count, *sample_shape]; optional columns
+    left None are not written.
+    """
+
+    SCHEMA: ClassVar[str] = "raybotic.spatial/1"
+    NAME: ClassVar[str] = "feature_inputs"
+    STORAGE: ClassVar[str] = "inline"
+    #: Time stamps, int64 ns since the Unix epoch.
+    time: np.ndarray
+    feature_id: np.ndarray
+    point_id: np.ndarray
+
+    def __len__(self) -> int:
+        return len(self.time)
+
+    def append_to(self, writer) -> None:
+        """Writes every sample to a SeriesWriter or SegmentedSeriesWriter."""
+        _append_columns(self, writer)
+
+    @classmethod
+    def read(cls, node, start: int = 0, count: int | None = None) -> "SpatialFeatureInputs":
+        """Samples [start, start + count) of a NodeReader's series (empty
+        columns when the node has none)."""
+        return _read_columns(cls, node, start, count)
+
+
+Spatial.SERIES["feature_inputs"] = SpatialFeatureInputs
+
+@dataclass
+class SpatialFeatureSources:
+    """Series 'feature_sources' of raybotic.spatial/1 (inline), as columns.
+
+    The features a feature was built from, in order (fits: the circles whose centres
+    were used).
+
+    Every column is a numpy array [count, *sample_shape]; optional columns
+    left None are not written.
+    """
+
+    SCHEMA: ClassVar[str] = "raybotic.spatial/1"
+    NAME: ClassVar[str] = "feature_sources"
+    STORAGE: ClassVar[str] = "inline"
+    #: Time stamps, int64 ns since the Unix epoch.
+    time: np.ndarray
+    feature_id: np.ndarray
+    #: feature_id of the input feature
+    source_id: np.ndarray
+
+    def __len__(self) -> int:
+        return len(self.time)
+
+    def append_to(self, writer) -> None:
+        """Writes every sample to a SeriesWriter or SegmentedSeriesWriter."""
+        _append_columns(self, writer)
+
+    @classmethod
+    def read(cls, node, start: int = 0, count: int | None = None) -> "SpatialFeatureSources":
+        """Samples [start, start + count) of a NodeReader's series (empty
+        columns when the node has none)."""
+        return _read_columns(cls, node, start, count)
+
+
+Spatial.SERIES["feature_sources"] = SpatialFeatureSources
+
+@dataclass
+class SpatialConstructions:
+    """Series 'constructions' of raybotic.spatial/1 (inline), as columns.
+
+    Points built from features (intersections, centres): one row per such point.
+
+    Every column is a numpy array [count, *sample_shape]; optional columns
+    left None are not written.
+    """
+
+    SCHEMA: ClassVar[str] = "raybotic.spatial/1"
+    NAME: ClassVar[str] = "constructions"
+    STORAGE: ClassVar[str] = "inline"
+    #: Time stamps, int64 ns since the Unix epoch.
+    time: np.ndarray
+    point_id: np.ndarray
+    #: line x line: length of the shortest connection; the point is its middle. [m]
+    gap: np.ndarray
+    #: [m]. shape [3]
+    gap_a: np.ndarray
+    #: [m]. shape [3]
+    gap_b: np.ndarray
+    #: Angle between the inputs; 0 when none. [deg]
+    angle: np.ndarray
+
+    def __len__(self) -> int:
+        return len(self.time)
+
+    def append_to(self, writer) -> None:
+        """Writes every sample to a SeriesWriter or SegmentedSeriesWriter."""
+        _append_columns(self, writer)
+
+    @classmethod
+    def read(cls, node, start: int = 0, count: int | None = None) -> "SpatialConstructions":
+        """Samples [start, start + count) of a NodeReader's series (empty
+        columns when the node has none)."""
+        return _read_columns(cls, node, start, count)
+
+
+Spatial.SERIES["constructions"] = SpatialConstructions
+
+@dataclass
+class SpatialConstructionSources:
+    """Series 'construction_sources' of raybotic.spatial/1 (inline), as columns.
+
+    The features a constructed point was built from, in order.
+
+    Every column is a numpy array [count, *sample_shape]; optional columns
+    left None are not written.
+    """
+
+    SCHEMA: ClassVar[str] = "raybotic.spatial/1"
+    NAME: ClassVar[str] = "construction_sources"
+    STORAGE: ClassVar[str] = "inline"
+    #: Time stamps, int64 ns since the Unix epoch.
+    time: np.ndarray
+    point_id: np.ndarray
+    feature_id: np.ndarray
+
+    def __len__(self) -> int:
+        return len(self.time)
+
+    def append_to(self, writer) -> None:
+        """Writes every sample to a SeriesWriter or SegmentedSeriesWriter."""
+        _append_columns(self, writer)
+
+    @classmethod
+    def read(cls, node, start: int = 0, count: int | None = None) -> "SpatialConstructionSources":
+        """Samples [start, start + count) of a NodeReader's series (empty
+        columns when the node has none)."""
+        return _read_columns(cls, node, start, count)
+
+
+Spatial.SERIES["construction_sources"] = SpatialConstructionSources
+
+
+@dataclass
 class TrajectoryPlan:
     """raybotic.trajectory_plan/1 (trajectories).
 
@@ -2246,6 +2638,7 @@ BY_SCHEMA: dict[str, type] = {
     "raybotic.reconstruction/1": Reconstruction,
     "raybotic.robot_arm/1": RobotArm,
     "raybotic.simulation_scene/1": SimulationScene,
+    "raybotic.spatial/1": Spatial,
     "raybotic.trajectory_plan/1": TrajectoryPlan,
     "raybotic.transform/1": Transform,
     "raybotic.volume/1": Volume,
@@ -2265,6 +2658,7 @@ __all__ += [
     "Reconstruction",
     "RobotArm",
     "SimulationScene",
+    "Spatial",
     "TrajectoryPlan",
     "Transform",
     "Volume",
@@ -2290,6 +2684,14 @@ __all__ += [
     "SimulationSceneVertices",
     "SimulationSceneTriangles",
     "SimulationSceneRegistration",
+    "SpatialPoints",
+    "SpatialGroups",
+    "SpatialMemberships",
+    "SpatialFeatures",
+    "SpatialFeatureInputs",
+    "SpatialFeatureSources",
+    "SpatialConstructions",
+    "SpatialConstructionSources",
     "TrajectoryPlanTrajectories",
     "TrajectoryPlanPoses",
     "TransformPose",
