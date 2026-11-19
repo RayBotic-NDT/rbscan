@@ -67,6 +67,10 @@ Id open_file(const std::string& path, unsigned flags, bool swmr_read = false);
 /// crashed left behind (what h5clear -s does). File locking still keeps out a
 /// writer that is alive.
 Id open_crashed_file(const std::string& path);
+/// What this process still holds open of the file at `path` (handles with their
+/// intent, plus open groups / datasets / attributes by path), for error messages;
+/// empty when nothing is open.
+std::string describe_open_handles(const std::string& path);
 
 bool exists(hid_t loc, const std::string& path);
 /// Creates all missing groups along `path`.

@@ -31,6 +31,7 @@ its meaning (here a 4x4 matrix).
 | [`raybotic.reconstruction/1`](#rayboticreconstruction1) | `reconstructions` | `rois` (inline) | reconstruction settings or one run |
 | [`raybotic.volume/1`](#rayboticvolume1) | `volumes` | `slices` (segmented) | a 3-D volume |
 | [`raybotic.simulation_scene/1`](#rayboticsimulation_scene1) | `simulations` | `objects`, `vertices`, `triangles`, `registration` (inline) | the objects and settings of an X-ray simulation |
+| [`raybotic.calibration_body/1`](#rayboticcalibration_body1) | `calibration_bodies` | `elements` (inline) | a calibration body of known geometry, and where it sat in a scan |
 | [`raybotic.annotations/1`](#rayboticannotations1) | `annotations` | `markers`, `observations` (inline) | the annotations of a viewer |
 | [`raybotic.ezrt_import/1`](#rayboticezrt_import1) | `imports` | `headers` (inline) | projections imported from EZRT `.raw` files |
 
@@ -642,6 +643,51 @@ feature - object after object.
 | `section_offset` | float64 | | file units | offset of that section |
 
 ---
+
+## Calibration
+
+### `raybotic.calibration_body/1`
+
+A calibration body (phantom) of known geometry: its elements in the body frame
+and, once fitted to a scan, where the body sat in the scan's world frame.
+Elements whose centre is a point marker (`marker`, e.g. spheres) are what a
+geometry calibration fits to: their nominal positions replace triangulated
+ones, so the calibrated geometry gets the body's scale instead of the scale of
+the initial geometry. `document` keeps the source definition verbatim.
+
+| Attribute | Type | Req. | Units | Meaning |
+|---|---|:-:|---|---|
+| `application` | string | yes | | e.g. `RayBotic Viewer 0.3.5` |
+| `name` | string | yes | | name of the body |
+| `format` | string | | | format of `document`, e.g. `raybotic.calibration_body_elements/1` |
+| `document` | string | | | source definition (JSON), verbatim |
+| `source` | string | | | file it was imported from |
+| `description`, `material`, `reference` | string | | | free text; `reference` e.g. a CMM certificate |
+| `modified` | string | | | ISO 8601 UTC |
+| `acquisition` | string | | | node path of the ct_acquisition the fit refers to |
+| `calibration` | string | | | node path of the `raybotic.calibration/1` that used the body |
+| `annotations` | string | | | node path of the annotations holding the fitted markers |
+| `fitted` | bool | | | `pose` and `elements.world_position` are set |
+| `geometry_frame` | string | | | `world` (default): calibrated geometry in the scan's world frame, body placed by `pose`; `body`: geometry moved into the body frame (the acquisition's `world_frame` names this node), `world_position` = nominal centres, `pose` = where the body sat in the original world |
+| `pose` | float64[16] | | m | body to world, 4x4 row-major rigid transform |
+| `fit_method` | string | | | e.g. `ransac_distance_invariants` |
+| `fit_scale` | float64 | | | best similarity scale, triangulated / nominal; far from 1 = magnification error of the initial geometry |
+| `fit_rms` | float64 | | m | RMS between fitted nominal and triangulated centres |
+| `fit_inliers` | uint32 | | | marker elements matched |
+
+Series **`elements`** (inline): one row per element, in the order of the
+source definition; time = when the node was written.
+
+| Field | Type | Shape | Units | Meaning |
+|---|---|---|---|---|
+| `element_id` | uint32 | | | 1-based, row + 1 |
+| `type` | uint8 | | | 0 other, 1 sphere, 2 cylinder, 3 box, 4 cone |
+| `pose` | float64 | `[4, 4]` | m | element frame in the body frame (cylinder/cone along local z) |
+| `dimensions` | float64 | `[3]` | m | sphere: r, 0, 0; cylinder: r, h, 0; cone: r base, h, r top; box: x, y, z |
+| `marker` | bool | | | centre is a point marker |
+| `world_position` | float64 | `[3]` | m | centre in the world frame; NaN unless fitted |
+| `sphere_id` | int32 | | | matched sphere of the calibration node; -1 none |
+| `residual` | float64 | | m | distance to that triangulated centre; NaN when unmatched |
 
 ## Viewer and import data
 

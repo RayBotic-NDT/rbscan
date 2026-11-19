@@ -371,4 +371,131 @@ struct Projection {
 
 }  // namespace ct_acquisition
 
+// ---------------------------------------------------------------------------
+namespace calibration {
+
+/// One triangulated 3D sphere with the 2D observations assigned to it.
+struct Sphere {
+    SpheresRow row;  ///< time_ns is set on write
+    std::vector<ObservationsRow>
+        observations;  ///< sphere_id and time_ns are set on write
+};
+
+/// Complete contents read from a calibrations/<name> node.
+struct Data {
+    Attributes attributes;
+    std::vector<PosesRow> poses;
+    std::vector<Sphere> spheres;
+};
+
+/// Stores calibration parameters and (when non-empty) poses, spheres, and
+/// observations as calibrations/<name>. Only creates non-empty series.
+inline NodeWriter write(ScanWriter& scan, std::string_view name, const Attributes& a,
+                        const std::vector<PosesRow>& poses = {},
+                        const std::vector<Sphere>& spheres = {},
+                        std::int64_t time_ns = detail::now_ns()) {
+    NodeWriter node = add(scan, name, a);
+    if (!poses.empty()) {
+        PosesColumns cols;
+        cols.time_ns.assign(poses.size(), time_ns);
+        cols.projection.reserve(poses.size());
+        cols.solved.reserve(poses.size());
+        cols.interpolated.reserve(poses.size());
+        cols.correspondences.reserve(poses.size());
+        cols.inliers.reserve(poses.size());
+        cols.initial_rms_px.reserve(poses.size());
+        cols.rms_px.reserve(poses.size());
+        cols.source_shift.reserve(poses.size());
+        cols.detector_shift.reserve(poses.size());
+        cols.angular_change.reserve(poses.size());
+        cols.angle.reserve(poses.size());
+        cols.source_position.reserve(poses.size());
+        cols.detector_position.reserve(poses.size());
+        cols.detector_u.reserve(poses.size());
+        cols.detector_v.reserve(poses.size());
+        cols.initial_source_position.reserve(poses.size());
+        cols.initial_detector_position.reserve(poses.size());
+        cols.initial_detector_u.reserve(poses.size());
+        cols.initial_detector_v.reserve(poses.size());
+        cols.pixel_size.reserve(poses.size());
+        cols.projection_matrix.reserve(poses.size());
+        for (const PosesRow& r : poses) {
+            cols.projection.push_back(r.projection);
+            cols.solved.push_back(r.solved ? 1 : 0);
+            cols.interpolated.push_back(r.interpolated ? 1 : 0);
+            cols.correspondences.push_back(r.correspondences);
+            cols.inliers.push_back(r.inliers);
+            cols.initial_rms_px.push_back(r.initial_rms_px);
+            cols.rms_px.push_back(r.rms_px);
+            cols.source_shift.push_back(r.source_shift);
+            cols.detector_shift.push_back(r.detector_shift);
+            cols.angular_change.push_back(r.angular_change);
+            cols.angle.push_back(r.angle);
+            cols.source_position.push_back(r.source_position);
+            cols.detector_position.push_back(r.detector_position);
+            cols.detector_u.push_back(r.detector_u);
+            cols.detector_v.push_back(r.detector_v);
+            cols.initial_source_position.push_back(r.initial_source_position);
+            cols.initial_detector_position.push_back(r.initial_detector_position);
+            cols.initial_detector_u.push_back(r.initial_detector_u);
+            cols.initial_detector_v.push_back(r.initial_detector_v);
+            cols.pixel_size.push_back(r.pixel_size);
+            cols.projection_matrix.push_back(r.projection_matrix);
+        }
+        auto pw = node.series(poses_series);
+        append(pw, cols);
+    }
+    if (!spheres.empty()) {
+        SpheresColumns scols;
+        ObservationsColumns ocols;
+        scols.time_ns.assign(spheres.size(), time_ns);
+        scols.sphere_id.reserve(spheres.size());
+        scols.position.reserve(spheres.size());
+        scols.ray_count.reserve(spheres.size());
+        scols.rms_ray_distance.reserve(spheres.size());
+        scols.mean_reprojection_px.reserve(spheres.size());
+        for (const Sphere& s : spheres) {
+            scols.sphere_id.push_back(s.row.sphere_id);
+            scols.position.push_back(s.row.position);
+            scols.ray_count.push_back(s.row.ray_count);
+            scols.rms_ray_distance.push_back(s.row.rms_ray_distance);
+            scols.mean_reprojection_px.push_back(s.row.mean_reprojection_px);
+            for (const ObservationsRow& o : s.observations) {
+                ocols.time_ns.push_back(time_ns);
+                ocols.sphere_id.push_back(s.row.sphere_id);
+                ocols.projection.push_back(o.projection);
+                ocols.pixel.push_back(o.pixel);
+                ocols.radius.push_back(o.radius);
+                ocols.confidence.push_back(o.confidence);
+            }
+        }
+        auto sw = node.series(spheres_series);
+        append(sw, scols);
+        if (ocols.size() > 0) {
+            auto ow = node.series(observations_series);
+            append(ow, ocols);
+        }
+    }
+    return node;
+}
+
+/// Reads attributes, poses, and spheres with their grouped observations.
+[[nodiscard]] inline Data read_calibration(const NodeReader& node) {
+    Data out;
+    out.attributes = read(node);
+    out.poses = read_poses_rows(node);
+    std::map<std::uint32_t, std::size_t> index;
+    for (const SpheresRow& row : read_spheres_rows(node)) {
+        index[row.sphere_id] = out.spheres.size();
+        out.spheres.push_back({row, {}});
+    }
+    for (const ObservationsRow& o : read_observations_rows(node)) {
+        const auto it = index.find(o.sphere_id);
+        if (it != index.end()) out.spheres[it->second].observations.push_back(o);
+    }
+    return out;
+}
+
+}  // namespace calibration
+
 }  // namespace raybotic::scan::schemas

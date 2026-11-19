@@ -1,0 +1,110 @@
+{
+  "schema": "raybotic.calibration",
+  "version": 1,
+  "category": "calibrations",
+  "description": "Sphere-based CT projection geometry calibration parameters, solved poses, triangulated 3D spheres and 2D circle observations. Length units in poses and spheres are metres (m) unless noted otherwise.",
+  "attributes": {
+    "application": { "dtype": "string", "required": true, "description": "Application that wrote the calibration, e.g. RayBotic Viewer 0.3.3." },
+    "modified": { "dtype": "string", "description": "ISO 8601 UTC timestamp." },
+    "preset_name": { "dtype": "string", "description": "Human-readable name of the calibration preset." },
+    "acquisition": { "dtype": "string", "description": "Target ct_acquisition node path associated with this calibration." },
+    "source_acquisition": { "dtype": "string", "description": "Source ct_acquisition node path calibrated from." },
+
+    "min_radius_px": { "dtype": "float64", "units": "px", "description": "Circle detector minimum sphere projection radius." },
+    "max_radius_px": { "dtype": "float64", "units": "px", "description": "Circle detector maximum sphere projection radius." },
+    "coarse_stride": { "dtype": "int32", "description": "Coarse grid stride in pixels during circle candidate detection." },
+    "dark_spheres": { "dtype": "bool", "description": "True when X-ray attenuating spheres appear darker than the background." },
+    "min_contrast": { "dtype": "float64", "description": "Minimum absolute gray-value contrast between background and sphere center." },
+    "min_relative_contrast": { "dtype": "float64", "description": "Minimum normalized contrast relative to background level." },
+    "min_radial_symmetry": { "dtype": "float64", "description": "Minimum fraction of radial directions showing edge transition." },
+    "min_circularity": { "dtype": "float64", "description": "Minimum boundary circularity score." },
+    "nms_distance_factor": { "dtype": "float64", "description": "Non-maximum suppression minimum distance factor in radii." },
+    "border_margin_px": { "dtype": "float64", "units": "px", "description": "Minimum distance of detected centers from detector border." },
+    "max_detections_per_projection": { "dtype": "int32", "description": "Maximum number of circle detections kept per projection." },
+
+    "projection_stride": { "dtype": "int32", "description": "Projection sampling stride used for detection and clustering." },
+    "auto_roi_from_geometry": { "dtype": "bool", "description": "Derive ray clustering ROI center and size from nominal geometry." },
+    "roi_half_extent_mm": { "dtype": "float64", "units": "mm", "description": "Clustering ROI half extent when auto ROI is disabled or scaled." },
+    "voxel_size_mm": { "dtype": "float64", "units": "mm", "description": "3D Hough ray accumulation voxel size." },
+    "cluster_radius_mm": { "dtype": "float64", "units": "mm", "description": "Initial 3D sphere cluster radius." },
+    "refine_inlier_radius_mm": { "dtype": "float64", "units": "mm", "description": "Fine ray-to-sphere inlier radius during refinement." },
+    "min_rays_per_sphere": { "dtype": "int32", "description": "Minimum supporting rays required for a 3D sphere." },
+    "max_spheres": { "dtype": "int32", "description": "Maximum number of 3D spheres extracted." },
+    "merge_distance_mm": { "dtype": "float64", "units": "mm", "description": "Distance threshold below which nearby 3D sphere clusters are merged." },
+    "max_seed_projections": { "dtype": "int32", "description": "Maximum number of seed projections used in 3D ray clustering." },
+    "max_consensus_shift_mm": { "dtype": "float64", "units": "mm", "description": "Maximum allowed global sphere shift during consensus." },
+    "match_gate_px": { "dtype": "float64", "units": "px", "description": "2D-3D correspondence gating distance." },
+    "enforce_one_to_one": { "dtype": "bool", "description": "Enforce one-to-one assignment per projection between 2D circles and 3D spheres." },
+
+    "solver_mode": { "dtype": "string", "description": "Pose solver mode: dlt_hybrid, pure_dlt or rigid_pose_lm." },
+    "min_correspondences": { "dtype": "int32", "description": "Minimum 2D-3D correspondences required to solve a pose." },
+    "bundle_iterations": { "dtype": "int32", "description": "Alternating sphere triangulation and pose solving iterations." },
+    "inlier_gate_px": { "dtype": "float64", "units": "px", "description": "Reprojection error gate for inlier correspondences." },
+    "outlier_sigma": { "dtype": "float64", "description": "Robust outlier rejection MAD multiplier." },
+    "interpolate_unsolved_poses": { "dtype": "bool", "description": "Interpolate poses without sufficient correspondences from solved neighbors." },
+    "enforce_orthogonal_axes": { "dtype": "bool", "description": "Orthonormalize detector u/v axes on solved poses." },
+    "lm_max_iterations": { "dtype": "int32", "description": "Maximum Levenberg-Marquardt iterations per pose." },
+    "max_axial_shift_mm": { "dtype": "float64", "units": "mm", "description": "Largest shift of the source and of the detector along the beam (initial source to detector centre) a solved pose may make, 0 = unlimited. Catches magnification outliers of the DLT." },
+
+    "image_width": { "dtype": "uint32", "units": "px", "description": "Detector image width in pixels." },
+    "image_height": { "dtype": "uint32", "units": "px", "description": "Detector image height in pixels." },
+    "pixel_pitch_u_um": { "dtype": "float64", "units": "um", "description": "Detector pixel pitch along u." },
+    "pixel_pitch_v_um": { "dtype": "float64", "units": "um", "description": "Detector pixel pitch along v." },
+    "solved_pose_count": { "dtype": "uint32", "description": "Number of directly solved poses." },
+    "interpolated_pose_count": { "dtype": "uint32", "description": "Number of interpolated poses." },
+    "initial_rms_px": { "dtype": "float64", "units": "px", "description": "Overall initial reprojection RMS error." },
+    "calibrated_rms_px": { "dtype": "float64", "units": "px", "description": "Overall calibrated reprojection RMS error." },
+    "mean_sphere_ray_rms_mm": { "dtype": "float64", "units": "mm", "description": "Mean 3D ray-to-sphere RMS distance." }
+  },
+  "series": {
+    "poses": {
+      "storage": "inline",
+      "description": "Per-projection calibration pose entry and diagnostics.",
+      "fields": {
+        "projection": { "dtype": "uint64", "description": "Zero-based projection index." },
+        "solved": { "dtype": "bool" },
+        "interpolated": { "dtype": "bool" },
+        "correspondences": { "dtype": "uint32" },
+        "inliers": { "dtype": "uint32" },
+        "initial_rms_px": { "dtype": "float64", "units": "px" },
+        "rms_px": { "dtype": "float64", "units": "px" },
+        "source_shift": { "dtype": "float64", "units": "m" },
+        "detector_shift": { "dtype": "float64", "units": "m" },
+        "angular_change": { "dtype": "float64", "units": "deg" },
+        "angle": { "dtype": "float64", "units": "deg" },
+        "source_position": { "dtype": "float64", "shape": [3], "units": "m" },
+        "detector_position": { "dtype": "float64", "shape": [3], "units": "m" },
+        "detector_u": { "dtype": "float64", "shape": [3] },
+        "detector_v": { "dtype": "float64", "shape": [3] },
+        "initial_source_position": { "dtype": "float64", "shape": [3], "units": "m" },
+        "initial_detector_position": { "dtype": "float64", "shape": [3], "units": "m" },
+        "initial_detector_u": { "dtype": "float64", "shape": [3] },
+        "initial_detector_v": { "dtype": "float64", "shape": [3] },
+        "pixel_size": { "dtype": "float64", "shape": [2], "units": "m" },
+        "projection_matrix": { "dtype": "float64", "shape": [3, 4], "description": "World point (m) to pixel (column, row)." }
+      }
+    },
+    "spheres": {
+      "storage": "inline",
+      "description": "Triangulated 3D calibration spheres in the world frame.",
+      "fields": {
+        "sphere_id": { "dtype": "uint32" },
+        "position": { "dtype": "float64", "shape": [3], "units": "m" },
+        "ray_count": { "dtype": "uint32" },
+        "rms_ray_distance": { "dtype": "float64", "units": "m" },
+        "mean_reprojection_px": { "dtype": "float64", "units": "px" }
+      }
+    },
+    "observations": {
+      "storage": "inline",
+      "description": "2D detected circle observations assigned to each 3D calibration sphere.",
+      "fields": {
+        "sphere_id": { "dtype": "uint32" },
+        "projection": { "dtype": "uint64" },
+        "pixel": { "dtype": "float64", "shape": [2], "units": "px" },
+        "radius": { "dtype": "float64", "units": "px" },
+        "confidence": { "dtype": "float64" }
+      }
+    }
+  }
+}

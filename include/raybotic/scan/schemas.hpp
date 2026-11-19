@@ -453,6 +453,1126 @@ void append(Writer& writer, const ObservationsColumns& c) {
 
 }  // namespace annotations
 
+/// raybotic.calibration/1 (calibrations): Sphere-based CT projection geometry calibration
+/// parameters, solved poses, triangulated 3D spheres and 2D circle observations. Length
+/// units in poses and spheres are metres (m) unless noted otherwise.
+namespace calibration {
+
+inline constexpr std::string_view schema_id = "raybotic.calibration/1";
+inline constexpr std::string_view category = "calibrations";
+
+/// The node's attributes; optional ones are std::optional.
+struct Attributes {
+    /// Application that wrote the calibration, e.g. RayBotic Viewer 0.3.3
+    std::string application;
+    /// ISO 8601 UTC timestamp
+    std::optional<std::string> modified;
+    /// Human-readable name of the calibration preset
+    std::optional<std::string> preset_name;
+    /// Target ct_acquisition node path associated with this calibration
+    std::optional<std::string> acquisition;
+    /// Source ct_acquisition node path calibrated from
+    std::optional<std::string> source_acquisition;
+    /// Circle detector minimum sphere projection radius. [px]
+    std::optional<double> min_radius_px;
+    /// Circle detector maximum sphere projection radius. [px]
+    std::optional<double> max_radius_px;
+    /// Coarse grid stride in pixels during circle candidate detection
+    std::optional<std::int32_t> coarse_stride;
+    /// True when X-ray attenuating spheres appear darker than the background
+    std::optional<bool> dark_spheres;
+    /// Minimum absolute gray-value contrast between background and sphere center
+    std::optional<double> min_contrast;
+    /// Minimum normalized contrast relative to background level
+    std::optional<double> min_relative_contrast;
+    /// Minimum fraction of radial directions showing edge transition
+    std::optional<double> min_radial_symmetry;
+    /// Minimum boundary circularity score
+    std::optional<double> min_circularity;
+    /// Non-maximum suppression minimum distance factor in radii
+    std::optional<double> nms_distance_factor;
+    /// Minimum distance of detected centers from detector border. [px]
+    std::optional<double> border_margin_px;
+    /// Maximum number of circle detections kept per projection
+    std::optional<std::int32_t> max_detections_per_projection;
+    /// Projection sampling stride used for detection and clustering
+    std::optional<std::int32_t> projection_stride;
+    /// Derive ray clustering ROI center and size from nominal geometry
+    std::optional<bool> auto_roi_from_geometry;
+    /// Clustering ROI half extent when auto ROI is disabled or scaled. [mm]
+    std::optional<double> roi_half_extent_mm;
+    /// 3D Hough ray accumulation voxel size. [mm]
+    std::optional<double> voxel_size_mm;
+    /// Initial 3D sphere cluster radius. [mm]
+    std::optional<double> cluster_radius_mm;
+    /// Fine ray-to-sphere inlier radius during refinement. [mm]
+    std::optional<double> refine_inlier_radius_mm;
+    /// Minimum supporting rays required for a 3D sphere
+    std::optional<std::int32_t> min_rays_per_sphere;
+    /// Maximum number of 3D spheres extracted
+    std::optional<std::int32_t> max_spheres;
+    /// Distance threshold below which nearby 3D sphere clusters are merged. [mm]
+    std::optional<double> merge_distance_mm;
+    /// Maximum number of seed projections used in 3D ray clustering
+    std::optional<std::int32_t> max_seed_projections;
+    /// Maximum allowed global sphere shift during consensus. [mm]
+    std::optional<double> max_consensus_shift_mm;
+    /// 2D-3D correspondence gating distance. [px]
+    std::optional<double> match_gate_px;
+    /// Enforce one-to-one assignment per projection between 2D circles and 3D spheres
+    std::optional<bool> enforce_one_to_one;
+    /// Pose solver mode: dlt_hybrid, pure_dlt or rigid_pose_lm
+    std::optional<std::string> solver_mode;
+    /// Minimum 2D-3D correspondences required to solve a pose
+    std::optional<std::int32_t> min_correspondences;
+    /// Alternating sphere triangulation and pose solving iterations
+    std::optional<std::int32_t> bundle_iterations;
+    /// Reprojection error gate for inlier correspondences. [px]
+    std::optional<double> inlier_gate_px;
+    /// Robust outlier rejection MAD multiplier
+    std::optional<double> outlier_sigma;
+    /// Interpolate poses without sufficient correspondences from solved neighbors
+    std::optional<bool> interpolate_unsolved_poses;
+    /// Orthonormalize detector u/v axes on solved poses
+    std::optional<bool> enforce_orthogonal_axes;
+    /// Maximum Levenberg-Marquardt iterations per pose
+    std::optional<std::int32_t> lm_max_iterations;
+    /// Largest shift of the source and of the detector along the beam (initial source to
+    /// detector centre) a solved pose may make, 0 = unlimited. Catches magnification
+    /// outliers of the DLT. [mm]
+    std::optional<double> max_axial_shift_mm;
+    /// Detector image width in pixels. [px]
+    std::optional<std::uint32_t> image_width;
+    /// Detector image height in pixels. [px]
+    std::optional<std::uint32_t> image_height;
+    /// Detector pixel pitch along u. [um]
+    std::optional<double> pixel_pitch_u_um;
+    /// Detector pixel pitch along v. [um]
+    std::optional<double> pixel_pitch_v_um;
+    /// Number of directly solved poses
+    std::optional<std::uint32_t> solved_pose_count;
+    /// Number of interpolated poses
+    std::optional<std::uint32_t> interpolated_pose_count;
+    /// Overall initial reprojection RMS error. [px]
+    std::optional<double> initial_rms_px;
+    /// Overall calibrated reprojection RMS error. [px]
+    std::optional<double> calibrated_rms_px;
+    /// Mean 3D ray-to-sphere RMS distance. [mm]
+    std::optional<double> mean_sphere_ray_rms_mm;
+    /// Attributes the schema does not declare (kept on read, written back).
+    scan::Attributes extra;
+
+    [[nodiscard]] scan::Attributes to_attributes() const {
+        scan::Attributes out = extra;
+        out["application"] = detail::to_value(application);
+        if (modified) out["modified"] = detail::to_value(*modified);
+        if (preset_name) out["preset_name"] = detail::to_value(*preset_name);
+        if (acquisition) out["acquisition"] = detail::to_value(*acquisition);
+        if (source_acquisition)
+            out["source_acquisition"] = detail::to_value(*source_acquisition);
+        if (min_radius_px) out["min_radius_px"] = detail::to_value(*min_radius_px);
+        if (max_radius_px) out["max_radius_px"] = detail::to_value(*max_radius_px);
+        if (coarse_stride) out["coarse_stride"] = detail::to_value(*coarse_stride);
+        if (dark_spheres) out["dark_spheres"] = detail::to_value(*dark_spheres);
+        if (min_contrast) out["min_contrast"] = detail::to_value(*min_contrast);
+        if (min_relative_contrast)
+            out["min_relative_contrast"] = detail::to_value(*min_relative_contrast);
+        if (min_radial_symmetry)
+            out["min_radial_symmetry"] = detail::to_value(*min_radial_symmetry);
+        if (min_circularity) out["min_circularity"] = detail::to_value(*min_circularity);
+        if (nms_distance_factor)
+            out["nms_distance_factor"] = detail::to_value(*nms_distance_factor);
+        if (border_margin_px)
+            out["border_margin_px"] = detail::to_value(*border_margin_px);
+        if (max_detections_per_projection)
+            out["max_detections_per_projection"] =
+                detail::to_value(*max_detections_per_projection);
+        if (projection_stride)
+            out["projection_stride"] = detail::to_value(*projection_stride);
+        if (auto_roi_from_geometry)
+            out["auto_roi_from_geometry"] = detail::to_value(*auto_roi_from_geometry);
+        if (roi_half_extent_mm)
+            out["roi_half_extent_mm"] = detail::to_value(*roi_half_extent_mm);
+        if (voxel_size_mm) out["voxel_size_mm"] = detail::to_value(*voxel_size_mm);
+        if (cluster_radius_mm)
+            out["cluster_radius_mm"] = detail::to_value(*cluster_radius_mm);
+        if (refine_inlier_radius_mm)
+            out["refine_inlier_radius_mm"] = detail::to_value(*refine_inlier_radius_mm);
+        if (min_rays_per_sphere)
+            out["min_rays_per_sphere"] = detail::to_value(*min_rays_per_sphere);
+        if (max_spheres) out["max_spheres"] = detail::to_value(*max_spheres);
+        if (merge_distance_mm)
+            out["merge_distance_mm"] = detail::to_value(*merge_distance_mm);
+        if (max_seed_projections)
+            out["max_seed_projections"] = detail::to_value(*max_seed_projections);
+        if (max_consensus_shift_mm)
+            out["max_consensus_shift_mm"] = detail::to_value(*max_consensus_shift_mm);
+        if (match_gate_px) out["match_gate_px"] = detail::to_value(*match_gate_px);
+        if (enforce_one_to_one)
+            out["enforce_one_to_one"] = detail::to_value(*enforce_one_to_one);
+        if (solver_mode) out["solver_mode"] = detail::to_value(*solver_mode);
+        if (min_correspondences)
+            out["min_correspondences"] = detail::to_value(*min_correspondences);
+        if (bundle_iterations)
+            out["bundle_iterations"] = detail::to_value(*bundle_iterations);
+        if (inlier_gate_px) out["inlier_gate_px"] = detail::to_value(*inlier_gate_px);
+        if (outlier_sigma) out["outlier_sigma"] = detail::to_value(*outlier_sigma);
+        if (interpolate_unsolved_poses)
+            out["interpolate_unsolved_poses"] =
+                detail::to_value(*interpolate_unsolved_poses);
+        if (enforce_orthogonal_axes)
+            out["enforce_orthogonal_axes"] = detail::to_value(*enforce_orthogonal_axes);
+        if (lm_max_iterations)
+            out["lm_max_iterations"] = detail::to_value(*lm_max_iterations);
+        if (max_axial_shift_mm)
+            out["max_axial_shift_mm"] = detail::to_value(*max_axial_shift_mm);
+        if (image_width) out["image_width"] = detail::to_value(*image_width);
+        if (image_height) out["image_height"] = detail::to_value(*image_height);
+        if (pixel_pitch_u_um)
+            out["pixel_pitch_u_um"] = detail::to_value(*pixel_pitch_u_um);
+        if (pixel_pitch_v_um)
+            out["pixel_pitch_v_um"] = detail::to_value(*pixel_pitch_v_um);
+        if (solved_pose_count)
+            out["solved_pose_count"] = detail::to_value(*solved_pose_count);
+        if (interpolated_pose_count)
+            out["interpolated_pose_count"] = detail::to_value(*interpolated_pose_count);
+        if (initial_rms_px) out["initial_rms_px"] = detail::to_value(*initial_rms_px);
+        if (calibrated_rms_px)
+            out["calibrated_rms_px"] = detail::to_value(*calibrated_rms_px);
+        if (mean_sphere_ray_rms_mm)
+            out["mean_sphere_ray_rms_mm"] = detail::to_value(*mean_sphere_ray_rms_mm);
+        return out;
+    }
+    /// Throws Error for a missing required attribute or a wrong type.
+    [[nodiscard]] static Attributes from_attributes(const scan::Attributes& in) {
+        Attributes a;
+        for (const auto& [key, value] : in) {
+            if (key == "application") {
+                a.application = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "modified") {
+                a.modified = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "preset_name") {
+                a.preset_name = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "acquisition") {
+                a.acquisition = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "source_acquisition") {
+                a.source_acquisition =
+                    detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "min_radius_px") {
+                a.min_radius_px = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "max_radius_px") {
+                a.max_radius_px = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "coarse_stride") {
+                a.coarse_stride = detail::from_value<std::int32_t>(value, schema_id, key);
+            } else if (key == "dark_spheres") {
+                a.dark_spheres = detail::from_value<bool>(value, schema_id, key);
+            } else if (key == "min_contrast") {
+                a.min_contrast = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "min_relative_contrast") {
+                a.min_relative_contrast =
+                    detail::from_value<double>(value, schema_id, key);
+            } else if (key == "min_radial_symmetry") {
+                a.min_radial_symmetry = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "min_circularity") {
+                a.min_circularity = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "nms_distance_factor") {
+                a.nms_distance_factor = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "border_margin_px") {
+                a.border_margin_px = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "max_detections_per_projection") {
+                a.max_detections_per_projection =
+                    detail::from_value<std::int32_t>(value, schema_id, key);
+            } else if (key == "projection_stride") {
+                a.projection_stride =
+                    detail::from_value<std::int32_t>(value, schema_id, key);
+            } else if (key == "auto_roi_from_geometry") {
+                a.auto_roi_from_geometry =
+                    detail::from_value<bool>(value, schema_id, key);
+            } else if (key == "roi_half_extent_mm") {
+                a.roi_half_extent_mm = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "voxel_size_mm") {
+                a.voxel_size_mm = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "cluster_radius_mm") {
+                a.cluster_radius_mm = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "refine_inlier_radius_mm") {
+                a.refine_inlier_radius_mm =
+                    detail::from_value<double>(value, schema_id, key);
+            } else if (key == "min_rays_per_sphere") {
+                a.min_rays_per_sphere =
+                    detail::from_value<std::int32_t>(value, schema_id, key);
+            } else if (key == "max_spheres") {
+                a.max_spheres = detail::from_value<std::int32_t>(value, schema_id, key);
+            } else if (key == "merge_distance_mm") {
+                a.merge_distance_mm = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "max_seed_projections") {
+                a.max_seed_projections =
+                    detail::from_value<std::int32_t>(value, schema_id, key);
+            } else if (key == "max_consensus_shift_mm") {
+                a.max_consensus_shift_mm =
+                    detail::from_value<double>(value, schema_id, key);
+            } else if (key == "match_gate_px") {
+                a.match_gate_px = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "enforce_one_to_one") {
+                a.enforce_one_to_one = detail::from_value<bool>(value, schema_id, key);
+            } else if (key == "solver_mode") {
+                a.solver_mode = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "min_correspondences") {
+                a.min_correspondences =
+                    detail::from_value<std::int32_t>(value, schema_id, key);
+            } else if (key == "bundle_iterations") {
+                a.bundle_iterations =
+                    detail::from_value<std::int32_t>(value, schema_id, key);
+            } else if (key == "inlier_gate_px") {
+                a.inlier_gate_px = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "outlier_sigma") {
+                a.outlier_sigma = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "interpolate_unsolved_poses") {
+                a.interpolate_unsolved_poses =
+                    detail::from_value<bool>(value, schema_id, key);
+            } else if (key == "enforce_orthogonal_axes") {
+                a.enforce_orthogonal_axes =
+                    detail::from_value<bool>(value, schema_id, key);
+            } else if (key == "lm_max_iterations") {
+                a.lm_max_iterations =
+                    detail::from_value<std::int32_t>(value, schema_id, key);
+            } else if (key == "max_axial_shift_mm") {
+                a.max_axial_shift_mm = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "image_width") {
+                a.image_width = detail::from_value<std::uint32_t>(value, schema_id, key);
+            } else if (key == "image_height") {
+                a.image_height = detail::from_value<std::uint32_t>(value, schema_id, key);
+            } else if (key == "pixel_pitch_u_um") {
+                a.pixel_pitch_u_um = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "pixel_pitch_v_um") {
+                a.pixel_pitch_v_um = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "solved_pose_count") {
+                a.solved_pose_count =
+                    detail::from_value<std::uint32_t>(value, schema_id, key);
+            } else if (key == "interpolated_pose_count") {
+                a.interpolated_pose_count =
+                    detail::from_value<std::uint32_t>(value, schema_id, key);
+            } else if (key == "initial_rms_px") {
+                a.initial_rms_px = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "calibrated_rms_px") {
+                a.calibrated_rms_px = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "mean_sphere_ray_rms_mm") {
+                a.mean_sphere_ray_rms_mm =
+                    detail::from_value<double>(value, schema_id, key);
+            } else {
+                a.extra.emplace(key, value);
+            }
+        }
+        detail::require(in, "application", schema_id);
+        return a;
+    }
+};
+
+/// Adds the node `name` under its category.
+inline NodeWriter add(ScanWriter& scan, std::string_view name, const Attributes& a) {
+    return scan.add_node(name, schema_id, a.to_attributes());
+}
+/// The attributes of a node of this schema (any version-1 node).
+[[nodiscard]] inline Attributes read(const NodeReader& node) {
+    return Attributes::from_attributes(node.attributes());
+}
+
+/// Series 'poses' (inline): Per-projection calibration pose entry and diagnostics.
+inline constexpr std::string_view poses_series = "poses";
+
+/// One sample of 'poses'. Array fields hold their own dtype and shape;
+/// optional fields left empty are not written (stored as NaN / 0).
+struct PosesRow {
+    std::int64_t time_ns{0};
+    /// Zero-based projection index
+    std::uint64_t projection{};
+    bool solved{};
+    bool interpolated{};
+    std::uint32_t correspondences{};
+    std::uint32_t inliers{};
+    /// [px]
+    double initial_rms_px{};
+    /// [px]
+    double rms_px{};
+    /// [m]
+    double source_shift{};
+    /// [m]
+    double detector_shift{};
+    /// [deg]
+    double angular_change{};
+    /// [deg]
+    double angle{};
+    /// [m]. shape [3]
+    std::array<double, 3> source_position{};
+    /// [m]. shape [3]
+    std::array<double, 3> detector_position{};
+    /// shape [3]
+    std::array<double, 3> detector_u{};
+    /// shape [3]
+    std::array<double, 3> detector_v{};
+    /// [m]. shape [3]
+    std::array<double, 3> initial_source_position{};
+    /// [m]. shape [3]
+    std::array<double, 3> initial_detector_position{};
+    /// shape [3]
+    std::array<double, 3> initial_detector_u{};
+    /// shape [3]
+    std::array<double, 3> initial_detector_v{};
+    /// [m]. shape [2]
+    std::array<double, 2> pixel_size{};
+    /// World point (m) to pixel (column, row). shape [3, 4]
+    std::array<double, 12> projection_matrix{};
+};
+
+/// Many samples of 'poses' as columns (bool as 0/1 bytes; array fields
+/// one Array [count, sample shape...]). An empty optional column is not written.
+struct PosesColumns {
+    std::vector<std::int64_t> time_ns;
+    std::vector<std::uint64_t> projection;
+    std::vector<std::uint8_t> solved;
+    std::vector<std::uint8_t> interpolated;
+    std::vector<std::uint32_t> correspondences;
+    std::vector<std::uint32_t> inliers;
+    std::vector<double> initial_rms_px;
+    std::vector<double> rms_px;
+    std::vector<double> source_shift;
+    std::vector<double> detector_shift;
+    std::vector<double> angular_change;
+    std::vector<double> angle;
+    std::vector<std::array<double, 3>> source_position;
+    std::vector<std::array<double, 3>> detector_position;
+    std::vector<std::array<double, 3>> detector_u;
+    std::vector<std::array<double, 3>> detector_v;
+    std::vector<std::array<double, 3>> initial_source_position;
+    std::vector<std::array<double, 3>> initial_detector_position;
+    std::vector<std::array<double, 3>> initial_detector_u;
+    std::vector<std::array<double, 3>> initial_detector_v;
+    std::vector<std::array<double, 2>> pixel_size;
+    std::vector<std::array<double, 12>> projection_matrix;
+
+    [[nodiscard]] std::size_t size() const { return time_ns.size(); }
+    [[nodiscard]] PosesRow row(std::size_t i) const {
+        PosesRow r;
+        r.time_ns = time_ns.at(i);
+        r.projection = projection[i];
+        r.solved = solved[i] != 0;
+        r.interpolated = interpolated[i] != 0;
+        r.correspondences = correspondences[i];
+        r.inliers = inliers[i];
+        r.initial_rms_px = initial_rms_px[i];
+        r.rms_px = rms_px[i];
+        r.source_shift = source_shift[i];
+        r.detector_shift = detector_shift[i];
+        r.angular_change = angular_change[i];
+        r.angle = angle[i];
+        r.source_position = source_position[i];
+        r.detector_position = detector_position[i];
+        r.detector_u = detector_u[i];
+        r.detector_v = detector_v[i];
+        r.initial_source_position = initial_source_position[i];
+        r.initial_detector_position = initial_detector_position[i];
+        r.initial_detector_u = initial_detector_u[i];
+        r.initial_detector_v = initial_detector_v[i];
+        r.pixel_size = pixel_size[i];
+        r.projection_matrix = projection_matrix[i];
+        return r;
+    }
+};
+
+/// Appends one sample to a 'poses' writer (SeriesWriter or
+/// SegmentedSeriesWriter).
+template <class Writer>
+void append(Writer& writer, const PosesRow& r) {
+    std::vector<FieldValue> f;
+    f.push_back({"projection", scalar(r.projection)});
+    f.push_back({"solved", scalar(r.solved)});
+    f.push_back({"interpolated", scalar(r.interpolated)});
+    f.push_back({"correspondences", scalar(r.correspondences)});
+    f.push_back({"inliers", scalar(r.inliers)});
+    f.push_back({"initial_rms_px", scalar(r.initial_rms_px)});
+    f.push_back({"rms_px", scalar(r.rms_px)});
+    f.push_back({"source_shift", scalar(r.source_shift)});
+    f.push_back({"detector_shift", scalar(r.detector_shift)});
+    f.push_back({"angular_change", scalar(r.angular_change)});
+    f.push_back({"angle", scalar(r.angle)});
+    f.push_back({"source_position", view(r.source_position.data(), {3})});
+    f.push_back({"detector_position", view(r.detector_position.data(), {3})});
+    f.push_back({"detector_u", view(r.detector_u.data(), {3})});
+    f.push_back({"detector_v", view(r.detector_v.data(), {3})});
+    f.push_back({"initial_source_position", view(r.initial_source_position.data(), {3})});
+    f.push_back(
+        {"initial_detector_position", view(r.initial_detector_position.data(), {3})});
+    f.push_back({"initial_detector_u", view(r.initial_detector_u.data(), {3})});
+    f.push_back({"initial_detector_v", view(r.initial_detector_v.data(), {3})});
+    f.push_back({"pixel_size", view(r.pixel_size.data(), {2})});
+    f.push_back({"projection_matrix", view(r.projection_matrix.data(), {12})});
+    writer.append(r.time_ns, f);
+}
+
+/// Appends every sample of `c` at once (SeriesWriter::append_many).
+template <class Writer>
+void append(Writer& writer, const PosesColumns& c) {
+    std::vector<FieldValue> f;
+    f.push_back({"projection", view(c.projection)});
+    f.push_back(
+        {"solved", ConstArrayView{DType::Bool, {c.solved.size()}, c.solved.data()}});
+    f.push_back(
+        {"interpolated",
+         ConstArrayView{DType::Bool, {c.interpolated.size()}, c.interpolated.data()}});
+    f.push_back({"correspondences", view(c.correspondences)});
+    f.push_back({"inliers", view(c.inliers)});
+    f.push_back({"initial_rms_px", view(c.initial_rms_px)});
+    f.push_back({"rms_px", view(c.rms_px)});
+    f.push_back({"source_shift", view(c.source_shift)});
+    f.push_back({"detector_shift", view(c.detector_shift)});
+    f.push_back({"angular_change", view(c.angular_change)});
+    f.push_back({"angle", view(c.angle)});
+    f.push_back({"source_position",
+                 view(reinterpret_cast<const double*>(c.source_position.data()),
+                      {c.source_position.size() * 3})});
+    f.push_back({"detector_position",
+                 view(reinterpret_cast<const double*>(c.detector_position.data()),
+                      {c.detector_position.size() * 3})});
+    f.push_back({"detector_u", view(reinterpret_cast<const double*>(c.detector_u.data()),
+                                    {c.detector_u.size() * 3})});
+    f.push_back({"detector_v", view(reinterpret_cast<const double*>(c.detector_v.data()),
+                                    {c.detector_v.size() * 3})});
+    f.push_back({"initial_source_position",
+                 view(reinterpret_cast<const double*>(c.initial_source_position.data()),
+                      {c.initial_source_position.size() * 3})});
+    f.push_back({"initial_detector_position",
+                 view(reinterpret_cast<const double*>(c.initial_detector_position.data()),
+                      {c.initial_detector_position.size() * 3})});
+    f.push_back({"initial_detector_u",
+                 view(reinterpret_cast<const double*>(c.initial_detector_u.data()),
+                      {c.initial_detector_u.size() * 3})});
+    f.push_back({"initial_detector_v",
+                 view(reinterpret_cast<const double*>(c.initial_detector_v.data()),
+                      {c.initial_detector_v.size() * 3})});
+    f.push_back({"pixel_size", view(reinterpret_cast<const double*>(c.pixel_size.data()),
+                                    {c.pixel_size.size() * 2})});
+    f.push_back({"projection_matrix",
+                 view(reinterpret_cast<const double*>(c.projection_matrix.data()),
+                      {c.projection_matrix.size() * 12})});
+    writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
+}
+
+/// Samples [start, start + count) of 'poses'; empty when the node has
+/// no such series.
+[[nodiscard]] inline PosesColumns read_poses(const NodeReader& node,
+                                             std::uint64_t start = 0,
+                                             std::uint64_t count = all) {
+    PosesColumns c;
+    if (!node.has_series("poses")) return c;
+    const SeriesReader s = node.series("poses");
+    c.time_ns = s.time(start, count);
+    {
+        Array a = s.read("projection", start, count);
+        c.projection = detail::scalars<std::uint64_t>(a);
+    }
+    {
+        Array a = s.read("solved", start, count);
+        c.solved = detail::bytes_of_bools(a);
+    }
+    {
+        Array a = s.read("interpolated", start, count);
+        c.interpolated = detail::bytes_of_bools(a);
+    }
+    {
+        Array a = s.read("correspondences", start, count);
+        c.correspondences = detail::scalars<std::uint32_t>(a);
+    }
+    {
+        Array a = s.read("inliers", start, count);
+        c.inliers = detail::scalars<std::uint32_t>(a);
+    }
+    {
+        Array a = s.read("initial_rms_px", start, count);
+        c.initial_rms_px = detail::scalars<double>(a);
+    }
+    {
+        Array a = s.read("rms_px", start, count);
+        c.rms_px = detail::scalars<double>(a);
+    }
+    {
+        Array a = s.read("source_shift", start, count);
+        c.source_shift = detail::scalars<double>(a);
+    }
+    {
+        Array a = s.read("detector_shift", start, count);
+        c.detector_shift = detail::scalars<double>(a);
+    }
+    {
+        Array a = s.read("angular_change", start, count);
+        c.angular_change = detail::scalars<double>(a);
+    }
+    {
+        Array a = s.read("angle", start, count);
+        c.angle = detail::scalars<double>(a);
+    }
+    {
+        Array a = s.read("source_position", start, count);
+        c.source_position = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("detector_position", start, count);
+        c.detector_position = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("detector_u", start, count);
+        c.detector_u = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("detector_v", start, count);
+        c.detector_v = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("initial_source_position", start, count);
+        c.initial_source_position = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("initial_detector_position", start, count);
+        c.initial_detector_position = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("initial_detector_u", start, count);
+        c.initial_detector_u = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("initial_detector_v", start, count);
+        c.initial_detector_v = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("pixel_size", start, count);
+        c.pixel_size = detail::fixed_rows<std::array<double, 2>>(a);
+    }
+    {
+        Array a = s.read("projection_matrix", start, count);
+        c.projection_matrix = detail::fixed_rows<std::array<double, 12>>(a);
+    }
+    return c;
+}
+/// The same as rows.
+[[nodiscard]] inline std::vector<PosesRow> read_poses_rows(const NodeReader& node,
+                                                           std::uint64_t start = 0,
+                                                           std::uint64_t count = all) {
+    const PosesColumns c = read_poses(node, start, count);
+    std::vector<PosesRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
+}
+
+/// Series 'spheres' (inline): Triangulated 3D calibration spheres in the world frame.
+inline constexpr std::string_view spheres_series = "spheres";
+
+/// One sample of 'spheres'. Array fields hold their own dtype and shape;
+/// optional fields left empty are not written (stored as NaN / 0).
+struct SpheresRow {
+    std::int64_t time_ns{0};
+    std::uint32_t sphere_id{};
+    /// [m]. shape [3]
+    std::array<double, 3> position{};
+    std::uint32_t ray_count{};
+    /// [m]
+    double rms_ray_distance{};
+    /// [px]
+    double mean_reprojection_px{};
+};
+
+/// Many samples of 'spheres' as columns (bool as 0/1 bytes; array fields
+/// one Array [count, sample shape...]). An empty optional column is not written.
+struct SpheresColumns {
+    std::vector<std::int64_t> time_ns;
+    std::vector<std::uint32_t> sphere_id;
+    std::vector<std::array<double, 3>> position;
+    std::vector<std::uint32_t> ray_count;
+    std::vector<double> rms_ray_distance;
+    std::vector<double> mean_reprojection_px;
+
+    [[nodiscard]] std::size_t size() const { return time_ns.size(); }
+    [[nodiscard]] SpheresRow row(std::size_t i) const {
+        SpheresRow r;
+        r.time_ns = time_ns.at(i);
+        r.sphere_id = sphere_id[i];
+        r.position = position[i];
+        r.ray_count = ray_count[i];
+        r.rms_ray_distance = rms_ray_distance[i];
+        r.mean_reprojection_px = mean_reprojection_px[i];
+        return r;
+    }
+};
+
+/// Appends one sample to a 'spheres' writer (SeriesWriter or
+/// SegmentedSeriesWriter).
+template <class Writer>
+void append(Writer& writer, const SpheresRow& r) {
+    std::vector<FieldValue> f;
+    f.push_back({"sphere_id", scalar(r.sphere_id)});
+    f.push_back({"position", view(r.position.data(), {3})});
+    f.push_back({"ray_count", scalar(r.ray_count)});
+    f.push_back({"rms_ray_distance", scalar(r.rms_ray_distance)});
+    f.push_back({"mean_reprojection_px", scalar(r.mean_reprojection_px)});
+    writer.append(r.time_ns, f);
+}
+
+/// Appends every sample of `c` at once (SeriesWriter::append_many).
+template <class Writer>
+void append(Writer& writer, const SpheresColumns& c) {
+    std::vector<FieldValue> f;
+    f.push_back({"sphere_id", view(c.sphere_id)});
+    f.push_back({"position", view(reinterpret_cast<const double*>(c.position.data()),
+                                  {c.position.size() * 3})});
+    f.push_back({"ray_count", view(c.ray_count)});
+    f.push_back({"rms_ray_distance", view(c.rms_ray_distance)});
+    f.push_back({"mean_reprojection_px", view(c.mean_reprojection_px)});
+    writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
+}
+
+/// Samples [start, start + count) of 'spheres'; empty when the node has
+/// no such series.
+[[nodiscard]] inline SpheresColumns read_spheres(const NodeReader& node,
+                                                 std::uint64_t start = 0,
+                                                 std::uint64_t count = all) {
+    SpheresColumns c;
+    if (!node.has_series("spheres")) return c;
+    const SeriesReader s = node.series("spheres");
+    c.time_ns = s.time(start, count);
+    {
+        Array a = s.read("sphere_id", start, count);
+        c.sphere_id = detail::scalars<std::uint32_t>(a);
+    }
+    {
+        Array a = s.read("position", start, count);
+        c.position = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("ray_count", start, count);
+        c.ray_count = detail::scalars<std::uint32_t>(a);
+    }
+    {
+        Array a = s.read("rms_ray_distance", start, count);
+        c.rms_ray_distance = detail::scalars<double>(a);
+    }
+    {
+        Array a = s.read("mean_reprojection_px", start, count);
+        c.mean_reprojection_px = detail::scalars<double>(a);
+    }
+    return c;
+}
+/// The same as rows.
+[[nodiscard]] inline std::vector<SpheresRow> read_spheres_rows(
+    const NodeReader& node, std::uint64_t start = 0, std::uint64_t count = all) {
+    const SpheresColumns c = read_spheres(node, start, count);
+    std::vector<SpheresRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
+}
+
+/// Series 'observations' (inline): 2D detected circle observations assigned to each 3D
+/// calibration sphere.
+inline constexpr std::string_view observations_series = "observations";
+
+/// One sample of 'observations'. Array fields hold their own dtype and shape;
+/// optional fields left empty are not written (stored as NaN / 0).
+struct ObservationsRow {
+    std::int64_t time_ns{0};
+    std::uint32_t sphere_id{};
+    std::uint64_t projection{};
+    /// [px]. shape [2]
+    std::array<double, 2> pixel{};
+    /// [px]
+    double radius{};
+    double confidence{};
+};
+
+/// Many samples of 'observations' as columns (bool as 0/1 bytes; array fields
+/// one Array [count, sample shape...]). An empty optional column is not written.
+struct ObservationsColumns {
+    std::vector<std::int64_t> time_ns;
+    std::vector<std::uint32_t> sphere_id;
+    std::vector<std::uint64_t> projection;
+    std::vector<std::array<double, 2>> pixel;
+    std::vector<double> radius;
+    std::vector<double> confidence;
+
+    [[nodiscard]] std::size_t size() const { return time_ns.size(); }
+    [[nodiscard]] ObservationsRow row(std::size_t i) const {
+        ObservationsRow r;
+        r.time_ns = time_ns.at(i);
+        r.sphere_id = sphere_id[i];
+        r.projection = projection[i];
+        r.pixel = pixel[i];
+        r.radius = radius[i];
+        r.confidence = confidence[i];
+        return r;
+    }
+};
+
+/// Appends one sample to a 'observations' writer (SeriesWriter or
+/// SegmentedSeriesWriter).
+template <class Writer>
+void append(Writer& writer, const ObservationsRow& r) {
+    std::vector<FieldValue> f;
+    f.push_back({"sphere_id", scalar(r.sphere_id)});
+    f.push_back({"projection", scalar(r.projection)});
+    f.push_back({"pixel", view(r.pixel.data(), {2})});
+    f.push_back({"radius", scalar(r.radius)});
+    f.push_back({"confidence", scalar(r.confidence)});
+    writer.append(r.time_ns, f);
+}
+
+/// Appends every sample of `c` at once (SeriesWriter::append_many).
+template <class Writer>
+void append(Writer& writer, const ObservationsColumns& c) {
+    std::vector<FieldValue> f;
+    f.push_back({"sphere_id", view(c.sphere_id)});
+    f.push_back({"projection", view(c.projection)});
+    f.push_back({"pixel", view(reinterpret_cast<const double*>(c.pixel.data()),
+                               {c.pixel.size() * 2})});
+    f.push_back({"radius", view(c.radius)});
+    f.push_back({"confidence", view(c.confidence)});
+    writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
+}
+
+/// Samples [start, start + count) of 'observations'; empty when the node has
+/// no such series.
+[[nodiscard]] inline ObservationsColumns read_observations(const NodeReader& node,
+                                                           std::uint64_t start = 0,
+                                                           std::uint64_t count = all) {
+    ObservationsColumns c;
+    if (!node.has_series("observations")) return c;
+    const SeriesReader s = node.series("observations");
+    c.time_ns = s.time(start, count);
+    {
+        Array a = s.read("sphere_id", start, count);
+        c.sphere_id = detail::scalars<std::uint32_t>(a);
+    }
+    {
+        Array a = s.read("projection", start, count);
+        c.projection = detail::scalars<std::uint64_t>(a);
+    }
+    {
+        Array a = s.read("pixel", start, count);
+        c.pixel = detail::fixed_rows<std::array<double, 2>>(a);
+    }
+    {
+        Array a = s.read("radius", start, count);
+        c.radius = detail::scalars<double>(a);
+    }
+    {
+        Array a = s.read("confidence", start, count);
+        c.confidence = detail::scalars<double>(a);
+    }
+    return c;
+}
+/// The same as rows.
+[[nodiscard]] inline std::vector<ObservationsRow> read_observations_rows(
+    const NodeReader& node, std::uint64_t start = 0, std::uint64_t count = all) {
+    const ObservationsColumns c = read_observations(node, start, count);
+    std::vector<ObservationsRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
+}
+
+}  // namespace calibration
+
+/// raybotic.calibration_body/1 (calibration_bodies): A calibration body (phantom) of
+/// known geometry: its elements (spheres, cylinders, boxes, ...) in the body frame and,
+/// once fitted to a scan, where the body sat in the scan's world frame. Elements whose
+/// centre is a point marker (marker = true, e.g. spheres) are what a geometry calibration
+/// fits to. 'document' keeps the source definition verbatim so nothing of it is lost.
+/// Lengths are metres.
+namespace calibration_body {
+
+inline constexpr std::string_view schema_id = "raybotic.calibration_body/1";
+inline constexpr std::string_view category = "calibration_bodies";
+
+/// The node's attributes; optional ones are std::optional.
+struct Attributes {
+    /// What wrote the node, e.g. RayBotic Viewer 0.3.5
+    std::string application;
+    /// Name of the body, e.g. grosser_schwarzer_zylinder_rotated
+    std::string name;
+    /// Format of 'document', e.g. raybotic.calibration_body_elements/1 (JSON list of
+    /// {type, pose, parameter, resolution}, mm)
+    std::optional<std::string> format;
+    /// The source definition of the body (JSON), verbatim
+    std::optional<std::string> document;
+    /// File the body was imported from (UTF-8)
+    std::optional<std::string> source;
+    std::optional<std::string> description;
+    /// Material of the marker elements, e.g. steel, ruby
+    std::optional<std::string> material;
+    /// Where the nominal geometry comes from, e.g. a CMM certificate number
+    std::optional<std::string> reference;
+    /// ISO 8601 UTC
+    std::optional<std::string> modified;
+    /// Node path of the ct_acquisition the fit refers to
+    std::optional<std::string> acquisition;
+    /// Node path of the calibration (raybotic.calibration/1) that used the body
+    std::optional<std::string> calibration;
+    /// Node path of the annotations holding the fitted marker elements as markers
+    std::optional<std::string> annotations;
+    /// pose and the elements' world_position are set
+    std::optional<bool> fitted;
+    /// Frame of the calibrated geometry: 'world' (default) = the scan's world frame, the
+    /// body is placed in it by pose; 'body' = the calibrated acquisition was moved into
+    /// the body frame (its world_frame names this node), world_position then equals the
+    /// nominal centres and pose still records where the body sat in the original world
+    /// frame
+    std::optional<std::string> geometry_frame;
+    /// Body to world, 4x4 row-major rigid transform (x, y, z, 1); translation in m.
+    /// Missing unless fitted. [m]
+    std::optional<std::vector<double>> pose;
+    /// e.g. ransac_distance_invariants: correspondence-free RANSAC on pairwise marker
+    /// distances, then a least-squares rigid fit
+    std::optional<std::string> fit_method;
+    /// Scale of the best similarity fit, triangulated / nominal. Far from 1 means the
+    /// initial geometry had a magnification error; pose itself is rigid
+    std::optional<double> fit_scale;
+    /// RMS distance between fitted nominal and triangulated marker centres (rigid fit).
+    /// [m]
+    std::optional<double> fit_rms;
+    /// Marker elements matched to a triangulated centre
+    std::optional<std::uint32_t> fit_inliers;
+    /// Attributes the schema does not declare (kept on read, written back).
+    scan::Attributes extra;
+
+    [[nodiscard]] scan::Attributes to_attributes() const {
+        scan::Attributes out = extra;
+        out["application"] = detail::to_value(application);
+        out["name"] = detail::to_value(name);
+        if (format) out["format"] = detail::to_value(*format);
+        if (document) out["document"] = detail::to_value(*document);
+        if (source) out["source"] = detail::to_value(*source);
+        if (description) out["description"] = detail::to_value(*description);
+        if (material) out["material"] = detail::to_value(*material);
+        if (reference) out["reference"] = detail::to_value(*reference);
+        if (modified) out["modified"] = detail::to_value(*modified);
+        if (acquisition) out["acquisition"] = detail::to_value(*acquisition);
+        if (calibration) out["calibration"] = detail::to_value(*calibration);
+        if (annotations) out["annotations"] = detail::to_value(*annotations);
+        if (fitted) out["fitted"] = detail::to_value(*fitted);
+        if (geometry_frame) out["geometry_frame"] = detail::to_value(*geometry_frame);
+        if (pose) out["pose"] = detail::to_value(*pose);
+        if (fit_method) out["fit_method"] = detail::to_value(*fit_method);
+        if (fit_scale) out["fit_scale"] = detail::to_value(*fit_scale);
+        if (fit_rms) out["fit_rms"] = detail::to_value(*fit_rms);
+        if (fit_inliers) out["fit_inliers"] = detail::to_value(*fit_inliers);
+        return out;
+    }
+    /// Throws Error for a missing required attribute or a wrong type.
+    [[nodiscard]] static Attributes from_attributes(const scan::Attributes& in) {
+        Attributes a;
+        for (const auto& [key, value] : in) {
+            if (key == "application") {
+                a.application = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "name") {
+                a.name = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "format") {
+                a.format = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "document") {
+                a.document = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "source") {
+                a.source = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "description") {
+                a.description = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "material") {
+                a.material = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "reference") {
+                a.reference = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "modified") {
+                a.modified = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "acquisition") {
+                a.acquisition = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "calibration") {
+                a.calibration = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "annotations") {
+                a.annotations = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "fitted") {
+                a.fitted = detail::from_value<bool>(value, schema_id, key);
+            } else if (key == "geometry_frame") {
+                a.geometry_frame = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "pose") {
+                a.pose = detail::from_value<std::vector<double>>(value, schema_id, key);
+            } else if (key == "fit_method") {
+                a.fit_method = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "fit_scale") {
+                a.fit_scale = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "fit_rms") {
+                a.fit_rms = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "fit_inliers") {
+                a.fit_inliers = detail::from_value<std::uint32_t>(value, schema_id, key);
+            } else {
+                a.extra.emplace(key, value);
+            }
+        }
+        detail::require(in, "application", schema_id);
+        detail::require(in, "name", schema_id);
+        return a;
+    }
+};
+
+/// Adds the node `name` under its category.
+inline NodeWriter add(ScanWriter& scan, std::string_view name, const Attributes& a) {
+    return scan.add_node(name, schema_id, a.to_attributes());
+}
+/// The attributes of a node of this schema (any version-1 node).
+[[nodiscard]] inline Attributes read(const NodeReader& node) {
+    return Attributes::from_attributes(node.attributes());
+}
+
+/// Series 'elements' (inline): One row per element of the body, in the order of the
+/// source definition; time = when the node was written.
+inline constexpr std::string_view elements_series = "elements";
+
+/// One sample of 'elements'. Array fields hold their own dtype and shape;
+/// optional fields left empty are not written (stored as NaN / 0).
+struct ElementsRow {
+    std::int64_t time_ns{0};
+    /// 1-based, row + 1
+    std::uint32_t element_id{};
+    /// 0 other, 1 sphere, 2 cylinder, 3 box, 4 cone
+    std::uint8_t type{};
+    /// Element frame in the body frame, row-major; translation in m. A cylinder or cone
+    /// runs along its local z. shape [4, 4]
+    std::array<double, 16> pose{};
+    /// sphere: radius, 0, 0; cylinder: radius, height, 0; cone: base radius, height, top
+    /// radius; box: edge lengths x, y, z. [m]. shape [3]
+    std::array<double, 3> dimensions{};
+    /// The element centre is a point marker (spheres)
+    bool marker{};
+    /// Centre in the world frame after the fit; NaN unless fitted. [m]. shape [3]
+    std::array<double, 3> world_position{};
+    /// Sphere of the calibration node this element was matched to; -1 = none
+    std::int32_t sphere_id{};
+    /// Distance from world_position to the triangulated centre it was matched to; NaN
+    /// when unmatched. [m]
+    double residual{};
+};
+
+/// Many samples of 'elements' as columns (bool as 0/1 bytes; array fields
+/// one Array [count, sample shape...]). An empty optional column is not written.
+struct ElementsColumns {
+    std::vector<std::int64_t> time_ns;
+    std::vector<std::uint32_t> element_id;
+    std::vector<std::uint8_t> type;
+    std::vector<std::array<double, 16>> pose;
+    std::vector<std::array<double, 3>> dimensions;
+    std::vector<std::uint8_t> marker;
+    std::vector<std::array<double, 3>> world_position;
+    std::vector<std::int32_t> sphere_id;
+    std::vector<double> residual;
+
+    [[nodiscard]] std::size_t size() const { return time_ns.size(); }
+    [[nodiscard]] ElementsRow row(std::size_t i) const {
+        ElementsRow r;
+        r.time_ns = time_ns.at(i);
+        r.element_id = element_id[i];
+        r.type = type[i];
+        r.pose = pose[i];
+        r.dimensions = dimensions[i];
+        r.marker = marker[i] != 0;
+        r.world_position = world_position[i];
+        r.sphere_id = sphere_id[i];
+        r.residual = residual[i];
+        return r;
+    }
+};
+
+/// Appends one sample to a 'elements' writer (SeriesWriter or
+/// SegmentedSeriesWriter).
+template <class Writer>
+void append(Writer& writer, const ElementsRow& r) {
+    std::vector<FieldValue> f;
+    f.push_back({"element_id", scalar(r.element_id)});
+    f.push_back({"type", scalar(r.type)});
+    f.push_back({"pose", view(r.pose.data(), {16})});
+    f.push_back({"dimensions", view(r.dimensions.data(), {3})});
+    f.push_back({"marker", scalar(r.marker)});
+    f.push_back({"world_position", view(r.world_position.data(), {3})});
+    f.push_back({"sphere_id", scalar(r.sphere_id)});
+    f.push_back({"residual", scalar(r.residual)});
+    writer.append(r.time_ns, f);
+}
+
+/// Appends every sample of `c` at once (SeriesWriter::append_many).
+template <class Writer>
+void append(Writer& writer, const ElementsColumns& c) {
+    std::vector<FieldValue> f;
+    f.push_back({"element_id", view(c.element_id)});
+    f.push_back({"type", view(c.type)});
+    f.push_back({"pose", view(reinterpret_cast<const double*>(c.pose.data()),
+                              {c.pose.size() * 16})});
+    f.push_back({"dimensions", view(reinterpret_cast<const double*>(c.dimensions.data()),
+                                    {c.dimensions.size() * 3})});
+    f.push_back(
+        {"marker", ConstArrayView{DType::Bool, {c.marker.size()}, c.marker.data()}});
+    f.push_back(
+        {"world_position", view(reinterpret_cast<const double*>(c.world_position.data()),
+                                {c.world_position.size() * 3})});
+    f.push_back({"sphere_id", view(c.sphere_id)});
+    f.push_back({"residual", view(c.residual)});
+    writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
+}
+
+/// Samples [start, start + count) of 'elements'; empty when the node has
+/// no such series.
+[[nodiscard]] inline ElementsColumns read_elements(const NodeReader& node,
+                                                   std::uint64_t start = 0,
+                                                   std::uint64_t count = all) {
+    ElementsColumns c;
+    if (!node.has_series("elements")) return c;
+    const SeriesReader s = node.series("elements");
+    c.time_ns = s.time(start, count);
+    {
+        Array a = s.read("element_id", start, count);
+        c.element_id = detail::scalars<std::uint32_t>(a);
+    }
+    {
+        Array a = s.read("type", start, count);
+        c.type = detail::scalars<std::uint8_t>(a);
+    }
+    {
+        Array a = s.read("pose", start, count);
+        c.pose = detail::fixed_rows<std::array<double, 16>>(a);
+    }
+    {
+        Array a = s.read("dimensions", start, count);
+        c.dimensions = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("marker", start, count);
+        c.marker = detail::bytes_of_bools(a);
+    }
+    {
+        Array a = s.read("world_position", start, count);
+        c.world_position = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("sphere_id", start, count);
+        c.sphere_id = detail::scalars<std::int32_t>(a);
+    }
+    {
+        Array a = s.read("residual", start, count);
+        c.residual = detail::scalars<double>(a);
+    }
+    return c;
+}
+/// The same as rows.
+[[nodiscard]] inline std::vector<ElementsRow> read_elements_rows(
+    const NodeReader& node, std::uint64_t start = 0, std::uint64_t count = all) {
+    const ElementsColumns c = read_elements(node, start, count);
+    std::vector<ElementsRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
+}
+
+}  // namespace calibration_body
+
 /// raybotic.camera/1 (sensors): Optical camera (mono or colour). frame_id follows the ROS
 /// optical convention: x right, y down, z forward.
 namespace camera {

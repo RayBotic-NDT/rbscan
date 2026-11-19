@@ -204,3 +204,90 @@ TEST(SchemaHelpers, ProjectionWithItsImage) {
                      scan, scan.node("acquisitions/ct_0"), 1),
                  rs::Error);
 }
+
+TEST(SchemaHelpers, CalibrationPosesAndSpheres) {
+    TempDir dir;
+    sc::calibration::Attributes attrs;
+    attrs.application = "test 0.1";
+    attrs.preset_name = "default";
+    attrs.acquisition = "acquisitions/ct_0";
+    attrs.calibrated_rms_px = 0.25;
+
+    sc::calibration::PosesRow pose;
+    pose.projection = 0;
+    pose.solved = true;
+    pose.interpolated = false;
+    pose.correspondences = 8;
+    pose.inliers = 7;
+    pose.initial_rms_px = 1.5;
+    pose.rms_px = 0.2;
+    pose.angle = 15.0;
+    pose.source_position = {0.3, 0.0, 0.0};
+    pose.detector_position = {-0.7, 0.0, 0.0};
+    pose.detector_u = {0.0, 1.0, 0.0};
+    pose.detector_v = {0.0, 0.0, -1.0};
+    pose.initial_source_position = pose.source_position;
+    pose.initial_detector_position = pose.detector_position;
+    pose.initial_detector_u = pose.detector_u;
+    pose.initial_detector_v = pose.detector_v;
+    pose.pixel_size = {2e-4, 2e-4};
+    pose.projection_matrix = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+
+    std::vector<sc::calibration::Sphere> spheres(2);
+    spheres[0].row.sphere_id = 10;
+    spheres[0].row.position = {0.01, -0.02, 0.03};
+    spheres[0].row.ray_count = 2;
+    spheres[0].row.rms_ray_distance = 1e-4;
+    spheres[0].row.mean_reprojection_px = 0.15;
+    sc::calibration::ObservationsRow obs0;
+    obs0.projection = 0;
+    obs0.pixel = {100.5, 200.25};
+    obs0.radius = 6.5;
+    obs0.confidence = 0.95;
+    sc::calibration::ObservationsRow obs1 = obs0;
+    obs1.projection = 1;
+    obs1.pixel = {105.0, 202.0};
+    spheres[0].observations = {obs0, obs1};
+
+    spheres[1].row.sphere_id = 20;
+    spheres[1].row.position = {-0.02, 0.01, -0.01};
+    spheres[1].row.ray_count = 1;
+    sc::calibration::ObservationsRow obs2 = obs0;
+    obs2.projection = 2;
+    spheres[1].observations = {obs2};
+
+    {
+        auto scan = rs::ScanWriter::create(dir.path());
+        sc::calibration::write(scan, "calib_0", attrs, {pose}, spheres, 123456);
+        scan.finalize();
+    }
+
+    const auto node = rs::ScanReader::open(dir.path()).node("calibrations/calib_0");
+    const auto back = sc::calibration::read_calibration(node);
+    EXPECT_EQ(back.attributes.application, "test 0.1");
+    EXPECT_EQ(back.attributes.preset_name, "default");
+    EXPECT_EQ(back.attributes.acquisition, "acquisitions/ct_0");
+    EXPECT_DOUBLE_EQ(*back.attributes.calibrated_rms_px, 0.25);
+
+    ASSERT_EQ(back.poses.size(), 1u);
+    EXPECT_EQ(back.poses[0].time_ns, 123456);
+    EXPECT_TRUE(back.poses[0].solved);
+    EXPECT_EQ(back.poses[0].inliers, 7u);
+    EXPECT_EQ(back.poses[0].source_position, pose.source_position);
+    EXPECT_EQ(back.poses[0].projection_matrix, pose.projection_matrix);
+
+    ASSERT_EQ(back.spheres.size(), 2u);
+    EXPECT_EQ(back.spheres[0].row.sphere_id, 10u);
+    EXPECT_EQ(back.spheres[0].row.position, spheres[0].row.position);
+    ASSERT_EQ(back.spheres[0].observations.size(), 2u);
+    EXPECT_EQ(back.spheres[0].observations[0].sphere_id, 10u);
+    EXPECT_EQ(back.spheres[0].observations[1].projection, 1u);
+    EXPECT_EQ(back.spheres[0].observations[1].pixel, obs1.pixel);
+
+    EXPECT_EQ(back.spheres[1].row.sphere_id, 20u);
+    ASSERT_EQ(back.spheres[1].observations.size(), 1u);
+    EXPECT_EQ(back.spheres[1].observations[0].sphere_id, 20u);
+    EXPECT_EQ(back.spheres[1].observations[0].projection, 2u);
+
+    EXPECT_TRUE(rs::validate(dir.path()).ok());
+}

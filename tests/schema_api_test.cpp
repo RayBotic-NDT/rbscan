@@ -95,6 +95,286 @@ TEST(SchemaApi, AnnotationsRoundTrips) {
     }
 }
 
+TEST(SchemaApi, CalibrationRoundTrips) {
+    TempDir dir;
+    sc::calibration::Attributes a;
+    a.application = std::string("v0");
+    a.modified = std::string("v1");
+    a.preset_name = std::string("v2");
+    a.acquisition = std::string("v3");
+    a.source_acquisition = std::string("v4");
+    a.min_radius_px = 5.25;
+    a.max_radius_px = 6.25;
+    a.coarse_stride = std::int32_t{2};
+    a.dark_spheres = true;
+    a.min_contrast = 9.25;
+    a.min_relative_contrast = 10.25;
+    a.min_radial_symmetry = 11.25;
+    a.min_circularity = 12.25;
+    a.nms_distance_factor = 13.25;
+    a.border_margin_px = 14.25;
+    a.max_detections_per_projection = std::int32_t{2};
+    a.projection_stride = std::int32_t{2};
+    a.auto_roi_from_geometry = false;
+    a.roi_half_extent_mm = 18.25;
+    a.voxel_size_mm = 19.25;
+    a.cluster_radius_mm = 20.25;
+    a.refine_inlier_radius_mm = 21.25;
+    a.min_rays_per_sphere = std::int32_t{2};
+    a.max_spheres = std::int32_t{2};
+    a.merge_distance_mm = 24.25;
+    a.max_seed_projections = std::int32_t{2};
+    a.max_consensus_shift_mm = 26.25;
+    a.match_gate_px = 27.25;
+    a.enforce_one_to_one = true;
+    a.solver_mode = std::string("v29");
+    a.min_correspondences = std::int32_t{2};
+    a.bundle_iterations = std::int32_t{2};
+    a.inlier_gate_px = 32.25;
+    a.outlier_sigma = 33.25;
+    a.interpolate_unsolved_poses = true;
+    a.enforce_orthogonal_axes = false;
+    a.lm_max_iterations = std::int32_t{2};
+    a.max_axial_shift_mm = 37.25;
+    a.image_width = std::uint32_t{2};
+    a.image_height = std::uint32_t{2};
+    a.pixel_pitch_u_um = 40.25;
+    a.pixel_pitch_v_um = 41.25;
+    a.solved_pose_count = std::uint32_t{2};
+    a.interpolated_pose_count = std::uint32_t{2};
+    a.initial_rms_px = 44.25;
+    a.calibrated_rms_px = 45.25;
+    a.mean_sphere_ray_rms_mm = 46.25;
+    a.extra["custom_note"] = std::string("kept");
+    auto scan = rs::ScanWriter::create(dir.path());
+    auto written = sc::calibration::add(scan, "n0", a);
+    sc::calibration::PosesRow poses_row;
+    poses_row.time_ns = 42;
+    poses_row.projection = std::uint64_t{2};
+    poses_row.solved = false;
+    poses_row.interpolated = true;
+    poses_row.correspondences = std::uint32_t{5};
+    poses_row.inliers = std::uint32_t{6};
+    poses_row.initial_rms_px = 5.25;
+    poses_row.rms_px = 6.25;
+    poses_row.source_shift = 7.25;
+    poses_row.detector_shift = 8.25;
+    poses_row.angular_change = 9.25;
+    poses_row.angle = 10.25;
+    poses_row.source_position = std::array<double, 3>{11.25, 12.25, 13.25};
+    poses_row.detector_position = std::array<double, 3>{12.25, 13.25, 14.25};
+    poses_row.detector_u = std::array<double, 3>{13.25, 14.25, 15.25};
+    poses_row.detector_v = std::array<double, 3>{14.25, 15.25, 16.25};
+    poses_row.initial_source_position = std::array<double, 3>{15.25, 16.25, 17.25};
+    poses_row.initial_detector_position = std::array<double, 3>{16.25, 17.25, 18.25};
+    poses_row.initial_detector_u = std::array<double, 3>{17.25, 18.25, 19.25};
+    poses_row.initial_detector_v = std::array<double, 3>{18.25, 19.25, 20.25};
+    poses_row.pixel_size = std::array<double, 2>{19.25, 20.25};
+    poses_row.projection_matrix =
+        std::array<double, 12>{20.25, 21.25, 22.25, 23.25, 24.25, 25.25,
+                               26.25, 27.25, 28.25, 29.25, 30.25, 31.25};
+    auto poses_w = written.series("poses", {});
+    sc::calibration::append(poses_w, poses_row);
+    sc::calibration::PosesColumns poses_cols;
+    for (int k = 0; k < 2; ++k) {
+        poses_cols.time_ns.push_back(43 + k);
+        poses_cols.projection.push_back(poses_row.projection);
+        poses_cols.solved.push_back(poses_row.solved ? 1 : 0);
+        poses_cols.interpolated.push_back(poses_row.interpolated ? 1 : 0);
+        poses_cols.correspondences.push_back(poses_row.correspondences);
+        poses_cols.inliers.push_back(poses_row.inliers);
+        poses_cols.initial_rms_px.push_back(poses_row.initial_rms_px);
+        poses_cols.rms_px.push_back(poses_row.rms_px);
+        poses_cols.source_shift.push_back(poses_row.source_shift);
+        poses_cols.detector_shift.push_back(poses_row.detector_shift);
+        poses_cols.angular_change.push_back(poses_row.angular_change);
+        poses_cols.angle.push_back(poses_row.angle);
+        poses_cols.source_position.push_back(poses_row.source_position);
+        poses_cols.detector_position.push_back(poses_row.detector_position);
+        poses_cols.detector_u.push_back(poses_row.detector_u);
+        poses_cols.detector_v.push_back(poses_row.detector_v);
+        poses_cols.initial_source_position.push_back(poses_row.initial_source_position);
+        poses_cols.initial_detector_position.push_back(
+            poses_row.initial_detector_position);
+        poses_cols.initial_detector_u.push_back(poses_row.initial_detector_u);
+        poses_cols.initial_detector_v.push_back(poses_row.initial_detector_v);
+        poses_cols.pixel_size.push_back(poses_row.pixel_size);
+        poses_cols.projection_matrix.push_back(poses_row.projection_matrix);
+    }
+    sc::calibration::append(poses_w, poses_cols);
+    sc::calibration::SpheresRow spheres_row;
+    spheres_row.time_ns = 42;
+    spheres_row.sphere_id = std::uint32_t{2};
+    spheres_row.position = std::array<double, 3>{1.25, 2.25, 3.25};
+    spheres_row.ray_count = std::uint32_t{4};
+    spheres_row.rms_ray_distance = 3.25;
+    spheres_row.mean_reprojection_px = 4.25;
+    auto spheres_w = written.series("spheres", {});
+    sc::calibration::append(spheres_w, spheres_row);
+    sc::calibration::SpheresColumns spheres_cols;
+    for (int k = 0; k < 2; ++k) {
+        spheres_cols.time_ns.push_back(43 + k);
+        spheres_cols.sphere_id.push_back(spheres_row.sphere_id);
+        spheres_cols.position.push_back(spheres_row.position);
+        spheres_cols.ray_count.push_back(spheres_row.ray_count);
+        spheres_cols.rms_ray_distance.push_back(spheres_row.rms_ray_distance);
+        spheres_cols.mean_reprojection_px.push_back(spheres_row.mean_reprojection_px);
+    }
+    sc::calibration::append(spheres_w, spheres_cols);
+    sc::calibration::ObservationsRow observations_row;
+    observations_row.time_ns = 42;
+    observations_row.sphere_id = std::uint32_t{2};
+    observations_row.projection = std::uint64_t{3};
+    observations_row.pixel = std::array<double, 2>{2.25, 3.25};
+    observations_row.radius = 3.25;
+    observations_row.confidence = 4.25;
+    auto observations_w = written.series("observations", {});
+    sc::calibration::append(observations_w, observations_row);
+    sc::calibration::ObservationsColumns observations_cols;
+    for (int k = 0; k < 2; ++k) {
+        observations_cols.time_ns.push_back(43 + k);
+        observations_cols.sphere_id.push_back(observations_row.sphere_id);
+        observations_cols.projection.push_back(observations_row.projection);
+        observations_cols.pixel.push_back(observations_row.pixel);
+        observations_cols.radius.push_back(observations_row.radius);
+        observations_cols.confidence.push_back(observations_row.confidence);
+    }
+    sc::calibration::append(observations_w, observations_cols);
+    scan.finalize();  // closes the master; the reader opens it below
+    const auto reader = rs::ScanReader::open(dir.path());
+    const auto node = reader.node("calibrations/n0");
+    const auto b = sc::calibration::read(node);
+    EXPECT_EQ(a.to_attributes(), b.to_attributes());
+    EXPECT_EQ(std::get<std::string>(b.extra.at("custom_note")), "kept");
+    {
+        const auto rows = sc::calibration::read_poses_rows(node);
+        ASSERT_EQ(rows.size(), 3u);
+        EXPECT_EQ(rows[2].time_ns, 44);
+        for (const auto& r : rows) {
+            EXPECT_EQ(r.projection, poses_row.projection);
+            EXPECT_EQ(r.solved, poses_row.solved);
+            EXPECT_EQ(r.interpolated, poses_row.interpolated);
+            EXPECT_EQ(r.correspondences, poses_row.correspondences);
+            EXPECT_EQ(r.inliers, poses_row.inliers);
+            EXPECT_EQ(r.initial_rms_px, poses_row.initial_rms_px);
+            EXPECT_EQ(r.rms_px, poses_row.rms_px);
+            EXPECT_EQ(r.source_shift, poses_row.source_shift);
+            EXPECT_EQ(r.detector_shift, poses_row.detector_shift);
+            EXPECT_EQ(r.angular_change, poses_row.angular_change);
+            EXPECT_EQ(r.angle, poses_row.angle);
+            EXPECT_EQ(r.source_position, poses_row.source_position);
+            EXPECT_EQ(r.detector_position, poses_row.detector_position);
+            EXPECT_EQ(r.detector_u, poses_row.detector_u);
+            EXPECT_EQ(r.detector_v, poses_row.detector_v);
+            EXPECT_EQ(r.initial_source_position, poses_row.initial_source_position);
+            EXPECT_EQ(r.initial_detector_position, poses_row.initial_detector_position);
+            EXPECT_EQ(r.initial_detector_u, poses_row.initial_detector_u);
+            EXPECT_EQ(r.initial_detector_v, poses_row.initial_detector_v);
+            EXPECT_EQ(r.pixel_size, poses_row.pixel_size);
+            EXPECT_EQ(r.projection_matrix, poses_row.projection_matrix);
+        }
+    }
+    {
+        const auto rows = sc::calibration::read_spheres_rows(node);
+        ASSERT_EQ(rows.size(), 3u);
+        EXPECT_EQ(rows[2].time_ns, 44);
+        for (const auto& r : rows) {
+            EXPECT_EQ(r.sphere_id, spheres_row.sphere_id);
+            EXPECT_EQ(r.position, spheres_row.position);
+            EXPECT_EQ(r.ray_count, spheres_row.ray_count);
+            EXPECT_EQ(r.rms_ray_distance, spheres_row.rms_ray_distance);
+            EXPECT_EQ(r.mean_reprojection_px, spheres_row.mean_reprojection_px);
+        }
+    }
+    {
+        const auto rows = sc::calibration::read_observations_rows(node);
+        ASSERT_EQ(rows.size(), 3u);
+        EXPECT_EQ(rows[2].time_ns, 44);
+        for (const auto& r : rows) {
+            EXPECT_EQ(r.sphere_id, observations_row.sphere_id);
+            EXPECT_EQ(r.projection, observations_row.projection);
+            EXPECT_EQ(r.pixel, observations_row.pixel);
+            EXPECT_EQ(r.radius, observations_row.radius);
+            EXPECT_EQ(r.confidence, observations_row.confidence);
+        }
+    }
+}
+
+TEST(SchemaApi, CalibrationBodyRoundTrips) {
+    TempDir dir;
+    sc::calibration_body::Attributes a;
+    a.application = std::string("v0");
+    a.name = std::string("v1");
+    a.format = std::string("v2");
+    a.document = std::string("v3");
+    a.source = std::string("v4");
+    a.description = std::string("v5");
+    a.material = std::string("v6");
+    a.reference = std::string("v7");
+    a.modified = std::string("v8");
+    a.acquisition = std::string("v9");
+    a.calibration = std::string("v10");
+    a.annotations = std::string("v11");
+    a.fitted = true;
+    a.geometry_frame = std::string("v13");
+    a.pose = std::vector<double>{14.25, 15.25};
+    a.fit_method = std::string("v15");
+    a.fit_scale = 16.25;
+    a.fit_rms = 17.25;
+    a.fit_inliers = std::uint32_t{2};
+    a.extra["custom_note"] = std::string("kept");
+    auto scan = rs::ScanWriter::create(dir.path());
+    auto written = sc::calibration_body::add(scan, "n0", a);
+    sc::calibration_body::ElementsRow elements_row;
+    elements_row.time_ns = 42;
+    elements_row.element_id = std::uint32_t{2};
+    elements_row.type = std::uint8_t{3};
+    elements_row.pose =
+        std::array<double, 16>{2.25,  3.25,  4.25,  5.25,  6.25,  7.25,  8.25,  9.25,
+                               10.25, 11.25, 12.25, 13.25, 14.25, 15.25, 16.25, 17.25};
+    elements_row.dimensions = std::array<double, 3>{3.25, 4.25, 5.25};
+    elements_row.marker = true;
+    elements_row.world_position = std::array<double, 3>{5.25, 6.25, 7.25};
+    elements_row.sphere_id = std::int32_t{8};
+    elements_row.residual = 7.25;
+    auto elements_w = written.series("elements", {});
+    sc::calibration_body::append(elements_w, elements_row);
+    sc::calibration_body::ElementsColumns elements_cols;
+    for (int k = 0; k < 2; ++k) {
+        elements_cols.time_ns.push_back(43 + k);
+        elements_cols.element_id.push_back(elements_row.element_id);
+        elements_cols.type.push_back(elements_row.type);
+        elements_cols.pose.push_back(elements_row.pose);
+        elements_cols.dimensions.push_back(elements_row.dimensions);
+        elements_cols.marker.push_back(elements_row.marker ? 1 : 0);
+        elements_cols.world_position.push_back(elements_row.world_position);
+        elements_cols.sphere_id.push_back(elements_row.sphere_id);
+        elements_cols.residual.push_back(elements_row.residual);
+    }
+    sc::calibration_body::append(elements_w, elements_cols);
+    scan.finalize();  // closes the master; the reader opens it below
+    const auto reader = rs::ScanReader::open(dir.path());
+    const auto node = reader.node("calibration_bodies/n0");
+    const auto b = sc::calibration_body::read(node);
+    EXPECT_EQ(a.to_attributes(), b.to_attributes());
+    EXPECT_EQ(std::get<std::string>(b.extra.at("custom_note")), "kept");
+    {
+        const auto rows = sc::calibration_body::read_elements_rows(node);
+        ASSERT_EQ(rows.size(), 3u);
+        EXPECT_EQ(rows[2].time_ns, 44);
+        for (const auto& r : rows) {
+            EXPECT_EQ(r.element_id, elements_row.element_id);
+            EXPECT_EQ(r.type, elements_row.type);
+            EXPECT_EQ(r.pose, elements_row.pose);
+            EXPECT_EQ(r.dimensions, elements_row.dimensions);
+            EXPECT_EQ(r.marker, elements_row.marker);
+            EXPECT_EQ(r.world_position, elements_row.world_position);
+            EXPECT_EQ(r.sphere_id, elements_row.sphere_id);
+            EXPECT_EQ(r.residual, elements_row.residual);
+        }
+    }
+}
+
 TEST(SchemaApi, CameraRoundTrips) {
     TempDir dir;
     sc::camera::Attributes a;

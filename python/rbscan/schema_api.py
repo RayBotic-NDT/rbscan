@@ -197,6 +197,415 @@ Annotations.SERIES["observations"] = AnnotationsObservations
 
 
 @dataclass
+class Calibration:
+    """raybotic.calibration/1 (calibrations).
+
+    Sphere-based CT projection geometry calibration parameters, solved poses,
+    triangulated 3D spheres and 2D circle observations. Length units in poses and
+    spheres are metres (m) unless noted otherwise.
+    """
+
+    SCHEMA: ClassVar[str] = "raybotic.calibration/1"
+    CATEGORY: ClassVar[str] = "calibrations"
+    SERIES: ClassVar[dict[str, type]] = {}
+    #: Application that wrote the calibration, e.g. RayBotic Viewer 0.3.3
+    application: str
+    #: ISO 8601 UTC timestamp
+    modified: str | None = None
+    #: Human-readable name of the calibration preset
+    preset_name: str | None = None
+    #: Target ct_acquisition node path associated with this calibration
+    acquisition: str | None = None
+    #: Source ct_acquisition node path calibrated from
+    source_acquisition: str | None = None
+    #: Circle detector minimum sphere projection radius. [px]
+    min_radius_px: float | None = None
+    #: Circle detector maximum sphere projection radius. [px]
+    max_radius_px: float | None = None
+    #: Coarse grid stride in pixels during circle candidate detection
+    coarse_stride: int | None = None
+    #: True when X-ray attenuating spheres appear darker than the background
+    dark_spheres: bool | None = None
+    #: Minimum absolute gray-value contrast between background and sphere center
+    min_contrast: float | None = None
+    #: Minimum normalized contrast relative to background level
+    min_relative_contrast: float | None = None
+    #: Minimum fraction of radial directions showing edge transition
+    min_radial_symmetry: float | None = None
+    #: Minimum boundary circularity score
+    min_circularity: float | None = None
+    #: Non-maximum suppression minimum distance factor in radii
+    nms_distance_factor: float | None = None
+    #: Minimum distance of detected centers from detector border. [px]
+    border_margin_px: float | None = None
+    #: Maximum number of circle detections kept per projection
+    max_detections_per_projection: int | None = None
+    #: Projection sampling stride used for detection and clustering
+    projection_stride: int | None = None
+    #: Derive ray clustering ROI center and size from nominal geometry
+    auto_roi_from_geometry: bool | None = None
+    #: Clustering ROI half extent when auto ROI is disabled or scaled. [mm]
+    roi_half_extent_mm: float | None = None
+    #: 3D Hough ray accumulation voxel size. [mm]
+    voxel_size_mm: float | None = None
+    #: Initial 3D sphere cluster radius. [mm]
+    cluster_radius_mm: float | None = None
+    #: Fine ray-to-sphere inlier radius during refinement. [mm]
+    refine_inlier_radius_mm: float | None = None
+    #: Minimum supporting rays required for a 3D sphere
+    min_rays_per_sphere: int | None = None
+    #: Maximum number of 3D spheres extracted
+    max_spheres: int | None = None
+    #: Distance threshold below which nearby 3D sphere clusters are merged. [mm]
+    merge_distance_mm: float | None = None
+    #: Maximum number of seed projections used in 3D ray clustering
+    max_seed_projections: int | None = None
+    #: Maximum allowed global sphere shift during consensus. [mm]
+    max_consensus_shift_mm: float | None = None
+    #: 2D-3D correspondence gating distance. [px]
+    match_gate_px: float | None = None
+    #: Enforce one-to-one assignment per projection between 2D circles and 3D spheres
+    enforce_one_to_one: bool | None = None
+    #: Pose solver mode: dlt_hybrid, pure_dlt or rigid_pose_lm
+    solver_mode: str | None = None
+    #: Minimum 2D-3D correspondences required to solve a pose
+    min_correspondences: int | None = None
+    #: Alternating sphere triangulation and pose solving iterations
+    bundle_iterations: int | None = None
+    #: Reprojection error gate for inlier correspondences. [px]
+    inlier_gate_px: float | None = None
+    #: Robust outlier rejection MAD multiplier
+    outlier_sigma: float | None = None
+    #: Interpolate poses without sufficient correspondences from solved neighbors
+    interpolate_unsolved_poses: bool | None = None
+    #: Orthonormalize detector u/v axes on solved poses
+    enforce_orthogonal_axes: bool | None = None
+    #: Maximum Levenberg-Marquardt iterations per pose
+    lm_max_iterations: int | None = None
+    #: Largest shift of the source and of the detector along the beam (initial source to
+    #: detector centre) a solved pose may make, 0 = unlimited. Catches magnification
+    #: outliers of the DLT. [mm]
+    max_axial_shift_mm: float | None = None
+    #: Detector image width in pixels. [px]
+    image_width: int | None = None
+    #: Detector image height in pixels. [px]
+    image_height: int | None = None
+    #: Detector pixel pitch along u. [um]
+    pixel_pitch_u_um: float | None = None
+    #: Detector pixel pitch along v. [um]
+    pixel_pitch_v_um: float | None = None
+    #: Number of directly solved poses
+    solved_pose_count: int | None = None
+    #: Number of interpolated poses
+    interpolated_pose_count: int | None = None
+    #: Overall initial reprojection RMS error. [px]
+    initial_rms_px: float | None = None
+    #: Overall calibrated reprojection RMS error. [px]
+    calibrated_rms_px: float | None = None
+    #: Mean 3D ray-to-sphere RMS distance. [mm]
+    mean_sphere_ray_rms_mm: float | None = None
+    #: Attributes the schema does not declare.
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    def to_attributes(self) -> dict[str, Any]:
+        return _to_attributes(self)
+
+    @classmethod
+    def from_attributes(cls, attributes: dict[str, Any]) -> "Calibration":
+        return _from_attributes(cls, attributes)
+
+    @classmethod
+    def read(cls, node) -> "Calibration":
+        """The attributes of a NodeReader."""
+        return _from_attributes(cls, node.attributes)
+
+    def add(self, scan, name: str):
+        """Adds the node `name` to a ScanWriter; returns its NodeWriter."""
+        return scan.add_node(name, self.SCHEMA, self.to_attributes())
+
+
+@dataclass
+class CalibrationPoses:
+    """Series 'poses' of raybotic.calibration/1 (inline), as columns.
+
+    Per-projection calibration pose entry and diagnostics.
+
+    Every column is a numpy array [count, *sample_shape]; optional columns
+    left None are not written.
+    """
+
+    SCHEMA: ClassVar[str] = "raybotic.calibration/1"
+    NAME: ClassVar[str] = "poses"
+    STORAGE: ClassVar[str] = "inline"
+    #: Time stamps, int64 ns since the Unix epoch.
+    time: np.ndarray
+    #: Zero-based projection index
+    projection: np.ndarray
+    solved: np.ndarray
+    interpolated: np.ndarray
+    correspondences: np.ndarray
+    inliers: np.ndarray
+    #: [px]
+    initial_rms_px: np.ndarray
+    #: [px]
+    rms_px: np.ndarray
+    #: [m]
+    source_shift: np.ndarray
+    #: [m]
+    detector_shift: np.ndarray
+    #: [deg]
+    angular_change: np.ndarray
+    #: [deg]
+    angle: np.ndarray
+    #: [m]. shape [3]
+    source_position: np.ndarray
+    #: [m]. shape [3]
+    detector_position: np.ndarray
+    #: shape [3]
+    detector_u: np.ndarray
+    #: shape [3]
+    detector_v: np.ndarray
+    #: [m]. shape [3]
+    initial_source_position: np.ndarray
+    #: [m]. shape [3]
+    initial_detector_position: np.ndarray
+    #: shape [3]
+    initial_detector_u: np.ndarray
+    #: shape [3]
+    initial_detector_v: np.ndarray
+    #: [m]. shape [2]
+    pixel_size: np.ndarray
+    #: World point (m) to pixel (column, row). shape [3, 4]
+    projection_matrix: np.ndarray
+
+    def __len__(self) -> int:
+        return len(self.time)
+
+    def append_to(self, writer) -> None:
+        """Writes every sample to a SeriesWriter or SegmentedSeriesWriter."""
+        _append_columns(self, writer)
+
+    @classmethod
+    def read(cls, node, start: int = 0, count: int | None = None) -> "CalibrationPoses":
+        """Samples [start, start + count) of a NodeReader's series (empty
+        columns when the node has none)."""
+        return _read_columns(cls, node, start, count)
+
+
+Calibration.SERIES["poses"] = CalibrationPoses
+
+@dataclass
+class CalibrationSpheres:
+    """Series 'spheres' of raybotic.calibration/1 (inline), as columns.
+
+    Triangulated 3D calibration spheres in the world frame.
+
+    Every column is a numpy array [count, *sample_shape]; optional columns
+    left None are not written.
+    """
+
+    SCHEMA: ClassVar[str] = "raybotic.calibration/1"
+    NAME: ClassVar[str] = "spheres"
+    STORAGE: ClassVar[str] = "inline"
+    #: Time stamps, int64 ns since the Unix epoch.
+    time: np.ndarray
+    sphere_id: np.ndarray
+    #: [m]. shape [3]
+    position: np.ndarray
+    ray_count: np.ndarray
+    #: [m]
+    rms_ray_distance: np.ndarray
+    #: [px]
+    mean_reprojection_px: np.ndarray
+
+    def __len__(self) -> int:
+        return len(self.time)
+
+    def append_to(self, writer) -> None:
+        """Writes every sample to a SeriesWriter or SegmentedSeriesWriter."""
+        _append_columns(self, writer)
+
+    @classmethod
+    def read(cls, node, start: int = 0, count: int | None = None) -> "CalibrationSpheres":
+        """Samples [start, start + count) of a NodeReader's series (empty
+        columns when the node has none)."""
+        return _read_columns(cls, node, start, count)
+
+
+Calibration.SERIES["spheres"] = CalibrationSpheres
+
+@dataclass
+class CalibrationObservations:
+    """Series 'observations' of raybotic.calibration/1 (inline), as columns.
+
+    2D detected circle observations assigned to each 3D calibration sphere.
+
+    Every column is a numpy array [count, *sample_shape]; optional columns
+    left None are not written.
+    """
+
+    SCHEMA: ClassVar[str] = "raybotic.calibration/1"
+    NAME: ClassVar[str] = "observations"
+    STORAGE: ClassVar[str] = "inline"
+    #: Time stamps, int64 ns since the Unix epoch.
+    time: np.ndarray
+    sphere_id: np.ndarray
+    projection: np.ndarray
+    #: [px]. shape [2]
+    pixel: np.ndarray
+    #: [px]
+    radius: np.ndarray
+    confidence: np.ndarray
+
+    def __len__(self) -> int:
+        return len(self.time)
+
+    def append_to(self, writer) -> None:
+        """Writes every sample to a SeriesWriter or SegmentedSeriesWriter."""
+        _append_columns(self, writer)
+
+    @classmethod
+    def read(cls, node, start: int = 0, count: int | None = None) -> "CalibrationObservations":
+        """Samples [start, start + count) of a NodeReader's series (empty
+        columns when the node has none)."""
+        return _read_columns(cls, node, start, count)
+
+
+Calibration.SERIES["observations"] = CalibrationObservations
+
+
+@dataclass
+class CalibrationBody:
+    """raybotic.calibration_body/1 (calibration_bodies).
+
+    A calibration body (phantom) of known geometry: its elements (spheres, cylinders,
+    boxes, ...) in the body frame and, once fitted to a scan, where the body sat in the
+    scan's world frame. Elements whose centre is a point marker (marker = true, e.g.
+    spheres) are what a geometry calibration fits to. 'document' keeps the source
+    definition verbatim so nothing of it is lost. Lengths are metres.
+    """
+
+    SCHEMA: ClassVar[str] = "raybotic.calibration_body/1"
+    CATEGORY: ClassVar[str] = "calibration_bodies"
+    SERIES: ClassVar[dict[str, type]] = {}
+    #: What wrote the node, e.g. RayBotic Viewer 0.3.5
+    application: str
+    #: Name of the body, e.g. grosser_schwarzer_zylinder_rotated
+    name: str
+    #: Format of 'document', e.g. raybotic.calibration_body_elements/1 (JSON list of {type,
+    #: pose, parameter, resolution}, mm)
+    format: str | None = None
+    #: The source definition of the body (JSON), verbatim
+    document: str | None = None
+    #: File the body was imported from (UTF-8)
+    source: str | None = None
+    description: str | None = None
+    #: Material of the marker elements, e.g. steel, ruby
+    material: str | None = None
+    #: Where the nominal geometry comes from, e.g. a CMM certificate number
+    reference: str | None = None
+    #: ISO 8601 UTC
+    modified: str | None = None
+    #: Node path of the ct_acquisition the fit refers to
+    acquisition: str | None = None
+    #: Node path of the calibration (raybotic.calibration/1) that used the body
+    calibration: str | None = None
+    #: Node path of the annotations holding the fitted marker elements as markers
+    annotations: str | None = None
+    #: pose and the elements' world_position are set
+    fitted: bool | None = None
+    #: Frame of the calibrated geometry: 'world' (default) = the scan's world frame, the
+    #: body is placed in it by pose; 'body' = the calibrated acquisition was moved into the
+    #: body frame (its world_frame names this node), world_position then equals the nominal
+    #: centres and pose still records where the body sat in the original world frame
+    geometry_frame: str | None = None
+    #: Body to world, 4x4 row-major rigid transform (x, y, z, 1); translation in m. Missing
+    #: unless fitted. [m]
+    pose: list[float] | None = None
+    #: e.g. ransac_distance_invariants: correspondence-free RANSAC on pairwise marker
+    #: distances, then a least-squares rigid fit
+    fit_method: str | None = None
+    #: Scale of the best similarity fit, triangulated / nominal. Far from 1 means the
+    #: initial geometry had a magnification error; pose itself is rigid
+    fit_scale: float | None = None
+    #: RMS distance between fitted nominal and triangulated marker centres (rigid fit). [m]
+    fit_rms: float | None = None
+    #: Marker elements matched to a triangulated centre
+    fit_inliers: int | None = None
+    #: Attributes the schema does not declare.
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    def to_attributes(self) -> dict[str, Any]:
+        return _to_attributes(self)
+
+    @classmethod
+    def from_attributes(cls, attributes: dict[str, Any]) -> "CalibrationBody":
+        return _from_attributes(cls, attributes)
+
+    @classmethod
+    def read(cls, node) -> "CalibrationBody":
+        """The attributes of a NodeReader."""
+        return _from_attributes(cls, node.attributes)
+
+    def add(self, scan, name: str):
+        """Adds the node `name` to a ScanWriter; returns its NodeWriter."""
+        return scan.add_node(name, self.SCHEMA, self.to_attributes())
+
+
+@dataclass
+class CalibrationBodyElements:
+    """Series 'elements' of raybotic.calibration_body/1 (inline), as columns.
+
+    One row per element of the body, in the order of the source definition; time = when
+    the node was written.
+
+    Every column is a numpy array [count, *sample_shape]; optional columns
+    left None are not written.
+    """
+
+    SCHEMA: ClassVar[str] = "raybotic.calibration_body/1"
+    NAME: ClassVar[str] = "elements"
+    STORAGE: ClassVar[str] = "inline"
+    #: Time stamps, int64 ns since the Unix epoch.
+    time: np.ndarray
+    #: 1-based, row + 1
+    element_id: np.ndarray
+    #: 0 other, 1 sphere, 2 cylinder, 3 box, 4 cone
+    type: np.ndarray
+    #: Element frame in the body frame, row-major; translation in m. A cylinder or cone runs
+    #: along its local z. shape [4, 4]
+    pose: np.ndarray
+    #: sphere: radius, 0, 0; cylinder: radius, height, 0; cone: base radius, height, top
+    #: radius; box: edge lengths x, y, z. [m]. shape [3]
+    dimensions: np.ndarray
+    #: The element centre is a point marker (spheres)
+    marker: np.ndarray
+    #: Centre in the world frame after the fit; NaN unless fitted. [m]. shape [3]
+    world_position: np.ndarray
+    #: Sphere of the calibration node this element was matched to; -1 = none
+    sphere_id: np.ndarray
+    #: Distance from world_position to the triangulated centre it was matched to; NaN when
+    #: unmatched. [m]
+    residual: np.ndarray
+
+    def __len__(self) -> int:
+        return len(self.time)
+
+    def append_to(self, writer) -> None:
+        """Writes every sample to a SeriesWriter or SegmentedSeriesWriter."""
+        _append_columns(self, writer)
+
+    @classmethod
+    def read(cls, node, start: int = 0, count: int | None = None) -> "CalibrationBodyElements":
+        """Samples [start, start + count) of a NodeReader's series (empty
+        columns when the node has none)."""
+        return _read_columns(cls, node, start, count)
+
+
+CalibrationBody.SERIES["elements"] = CalibrationBodyElements
+
+
+@dataclass
 class Camera:
     """raybotic.camera/1 (sensors).
 
@@ -1826,6 +2235,8 @@ XraySource.SERIES["state"] = XraySourceState
 #: Attribute dataclass by schema id, e.g. BY_SCHEMA['raybotic.xray_source/1'].
 BY_SCHEMA: dict[str, type] = {
     "raybotic.annotations/1": Annotations,
+    "raybotic.calibration/1": Calibration,
+    "raybotic.calibration_body/1": CalibrationBody,
     "raybotic.camera/1": Camera,
     "raybotic.ct_acquisition/1": CtAcquisition,
     "raybotic.depth_camera/1": DepthCamera,
@@ -1843,6 +2254,8 @@ BY_SCHEMA: dict[str, type] = {
 }
 __all__ += [
     "Annotations",
+    "Calibration",
+    "CalibrationBody",
     "Camera",
     "CtAcquisition",
     "DepthCamera",
@@ -1859,6 +2272,10 @@ __all__ += [
     "XraySource",
     "AnnotationsMarkers",
     "AnnotationsObservations",
+    "CalibrationPoses",
+    "CalibrationSpheres",
+    "CalibrationObservations",
+    "CalibrationBodyElements",
     "CameraImage",
     "CtAcquisitionScanPoses",
     "CtAcquisitionProjections",
