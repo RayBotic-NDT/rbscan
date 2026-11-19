@@ -3918,6 +3918,999 @@ void append(Writer& writer, const RegistrationColumns& c) {
 
 }  // namespace simulation_scene
 
+/// raybotic.spatial/1 (spatial): Laser tracker work of a viewer's 'Spatial' panel: points
+/// (measured, recorded paths, projected, constructed, reference points), groups of points
+/// and geometric features (line, plane, circle, coordinate frame) with what they were
+/// built from. Positions are in the scan's world frame, or for a reference node
+/// (attribute reference_frame) in that reference system. Ids are unique across points,
+/// groups and features of one node. Names and notes are string arrays, one entry per
+/// table row, because series hold no strings. Every row's time = when the node was
+/// written. Lengths are metres.
+namespace spatial {
+
+inline constexpr std::string_view schema_id = "raybotic.spatial/1";
+inline constexpr std::string_view category = "spatial";
+
+/// The node's attributes; optional ones are std::optional.
+struct Attributes {
+    /// What wrote the node, e.g. RayBotic Viewer 0.3.5
+    std::string application;
+    /// ISO 8601 UTC
+    std::optional<std::string> modified;
+    /// Name shown to the user, e.g. the reference system or the measurement
+    std::optional<std::string> name;
+    /// Set for a reference node: the name of the reference system (e.g. Zelle1,
+    /// Drehtisch) whose coordinates the points' positions are given in. Loading it
+    /// creates one reference group in that system
+    std::optional<std::string> reference_frame;
+    /// Tracker to world, 4x4 row-major rigid transform (x, y, z, 1); translation in m.
+    /// The pose the measurements were taken with (it may have been aligned to a reference
+    /// system). [m]
+    std::optional<std::vector<double>> tracker_pose;
+    /// Name of each row of 'points'
+    std::optional<std::vector<std::string>> point_names;
+    /// How each row of 'points' came about, e.g. 'P3 -> PL1', 'L1 x L2'; empty when none
+    std::optional<std::vector<std::string>> point_notes;
+    /// Name of each row of 'groups'
+    std::optional<std::vector<std::string>> group_names;
+    /// Name of each row of 'features'
+    std::optional<std::vector<std::string>> feature_names;
+    /// How each row of 'features' was built, e.g. 'PL1 x PL2'; empty for fits to points
+    /// only
+    std::optional<std::vector<std::string>> feature_derivations;
+    /// Attributes the schema does not declare (kept on read, written back).
+    scan::Attributes extra;
+
+    [[nodiscard]] scan::Attributes to_attributes() const {
+        scan::Attributes out = extra;
+        out["application"] = detail::to_value(application);
+        if (modified) out["modified"] = detail::to_value(*modified);
+        if (name) out["name"] = detail::to_value(*name);
+        if (reference_frame) out["reference_frame"] = detail::to_value(*reference_frame);
+        if (tracker_pose) out["tracker_pose"] = detail::to_value(*tracker_pose);
+        if (point_names) out["point_names"] = detail::to_value(*point_names);
+        if (point_notes) out["point_notes"] = detail::to_value(*point_notes);
+        if (group_names) out["group_names"] = detail::to_value(*group_names);
+        if (feature_names) out["feature_names"] = detail::to_value(*feature_names);
+        if (feature_derivations)
+            out["feature_derivations"] = detail::to_value(*feature_derivations);
+        return out;
+    }
+    /// Throws Error for a missing required attribute or a wrong type.
+    [[nodiscard]] static Attributes from_attributes(const scan::Attributes& in) {
+        Attributes a;
+        for (const auto& [key, value] : in) {
+            if (key == "application") {
+                a.application = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "modified") {
+                a.modified = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "name") {
+                a.name = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "reference_frame") {
+                a.reference_frame =
+                    detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "tracker_pose") {
+                a.tracker_pose =
+                    detail::from_value<std::vector<double>>(value, schema_id, key);
+            } else if (key == "point_names") {
+                a.point_names =
+                    detail::from_value<std::vector<std::string>>(value, schema_id, key);
+            } else if (key == "point_notes") {
+                a.point_notes =
+                    detail::from_value<std::vector<std::string>>(value, schema_id, key);
+            } else if (key == "group_names") {
+                a.group_names =
+                    detail::from_value<std::vector<std::string>>(value, schema_id, key);
+            } else if (key == "feature_names") {
+                a.feature_names =
+                    detail::from_value<std::vector<std::string>>(value, schema_id, key);
+            } else if (key == "feature_derivations") {
+                a.feature_derivations =
+                    detail::from_value<std::vector<std::string>>(value, schema_id, key);
+            } else {
+                a.extra.emplace(key, value);
+            }
+        }
+        detail::require(in, "application", schema_id);
+        return a;
+    }
+};
+
+/// Adds the node `name` under its category.
+inline NodeWriter add(ScanWriter& scan, std::string_view name, const Attributes& a) {
+    return scan.add_node(name, schema_id, a.to_attributes());
+}
+/// The attributes of a node of this schema (any version-1 node).
+[[nodiscard]] inline Attributes read(const NodeReader& node) {
+    return Attributes::from_attributes(node.attributes());
+}
+
+/// Series 'points' (inline): One row per point.
+inline constexpr std::string_view points_series = "points";
+
+/// One sample of 'points'. Array fields hold their own dtype and shape;
+/// optional fields left empty are not written (stored as NaN / 0).
+struct PointsRow {
+    std::int64_t time_ns{0};
+    std::uint32_t point_id{};
+    /// World position; for a reference node in the reference system. [m]. shape [3]
+    std::array<double, 3> position{};
+    /// Uncertainty the tracker reported; 0 when none. [m]
+    double sigma{};
+    /// 0 measured (delta-sigma), 1 streamed (reading of a recorded path), 2 projected
+    /// onto a plane, 3 constructed from features or moved, 4 reference point
+    std::uint8_t origin{};
+    bool visible{};
+};
+
+/// Many samples of 'points' as columns (bool as 0/1 bytes; array fields
+/// one Array [count, sample shape...]). An empty optional column is not written.
+struct PointsColumns {
+    std::vector<std::int64_t> time_ns;
+    std::vector<std::uint32_t> point_id;
+    std::vector<std::array<double, 3>> position;
+    std::vector<double> sigma;
+    std::vector<std::uint8_t> origin;
+    std::vector<std::uint8_t> visible;
+
+    [[nodiscard]] std::size_t size() const { return time_ns.size(); }
+    [[nodiscard]] PointsRow row(std::size_t i) const {
+        PointsRow r;
+        r.time_ns = time_ns.at(i);
+        r.point_id = point_id[i];
+        r.position = position[i];
+        r.sigma = sigma[i];
+        r.origin = origin[i];
+        r.visible = visible[i] != 0;
+        return r;
+    }
+};
+
+/// Appends one sample to a 'points' writer (SeriesWriter or
+/// SegmentedSeriesWriter).
+template <class Writer>
+void append(Writer& writer, const PointsRow& r) {
+    std::vector<FieldValue> f;
+    f.push_back({"point_id", scalar(r.point_id)});
+    f.push_back({"position", view(r.position.data(), {3})});
+    f.push_back({"sigma", scalar(r.sigma)});
+    f.push_back({"origin", scalar(r.origin)});
+    f.push_back({"visible", scalar(r.visible)});
+    writer.append(r.time_ns, f);
+}
+
+/// Appends every sample of `c` at once (SeriesWriter::append_many).
+template <class Writer>
+void append(Writer& writer, const PointsColumns& c) {
+    std::vector<FieldValue> f;
+    f.push_back({"point_id", view(c.point_id)});
+    f.push_back({"position", view(reinterpret_cast<const double*>(c.position.data()),
+                                  {c.position.size() * 3})});
+    f.push_back({"sigma", view(c.sigma)});
+    f.push_back({"origin", view(c.origin)});
+    f.push_back(
+        {"visible", ConstArrayView{DType::Bool, {c.visible.size()}, c.visible.data()}});
+    writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
+}
+
+/// Samples [start, start + count) of 'points'; empty when the node has
+/// no such series.
+[[nodiscard]] inline PointsColumns read_points(const NodeReader& node,
+                                               std::uint64_t start = 0,
+                                               std::uint64_t count = all) {
+    PointsColumns c;
+    if (!node.has_series("points")) return c;
+    const SeriesReader s = node.series("points");
+    c.time_ns = s.time(start, count);
+    {
+        Array a = s.read("point_id", start, count);
+        c.point_id = detail::scalars<std::uint32_t>(a);
+    }
+    {
+        Array a = s.read("position", start, count);
+        c.position = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("sigma", start, count);
+        c.sigma = detail::scalars<double>(a);
+    }
+    {
+        Array a = s.read("origin", start, count);
+        c.origin = detail::scalars<std::uint8_t>(a);
+    }
+    {
+        Array a = s.read("visible", start, count);
+        c.visible = detail::bytes_of_bools(a);
+    }
+    return c;
+}
+/// The same as rows.
+[[nodiscard]] inline std::vector<PointsRow> read_points_rows(const NodeReader& node,
+                                                             std::uint64_t start = 0,
+                                                             std::uint64_t count = all) {
+    const PointsColumns c = read_points(node, start, count);
+    std::vector<PointsRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
+}
+
+/// Series 'groups' (inline): One row per group of points (single measurements, recorded
+/// paths, fit inputs, reference points).
+inline constexpr std::string_view groups_series = "groups";
+
+/// One sample of 'groups'. Array fields hold their own dtype and shape;
+/// optional fields left empty are not written (stored as NaN / 0).
+struct GroupsRow {
+    std::int64_t time_ns{0};
+    std::uint32_t group_id{};
+    bool visible{};
+    /// A path recorded from the tracker's stream
+    bool path{};
+    /// Reference group: feature_id of the frame of its reference system; 0 otherwise
+    std::uint32_t reference_frame{};
+};
+
+/// Many samples of 'groups' as columns (bool as 0/1 bytes; array fields
+/// one Array [count, sample shape...]). An empty optional column is not written.
+struct GroupsColumns {
+    std::vector<std::int64_t> time_ns;
+    std::vector<std::uint32_t> group_id;
+    std::vector<std::uint8_t> visible;
+    std::vector<std::uint8_t> path;
+    std::vector<std::uint32_t> reference_frame;
+
+    [[nodiscard]] std::size_t size() const { return time_ns.size(); }
+    [[nodiscard]] GroupsRow row(std::size_t i) const {
+        GroupsRow r;
+        r.time_ns = time_ns.at(i);
+        r.group_id = group_id[i];
+        r.visible = visible[i] != 0;
+        r.path = path[i] != 0;
+        r.reference_frame = reference_frame[i];
+        return r;
+    }
+};
+
+/// Appends one sample to a 'groups' writer (SeriesWriter or
+/// SegmentedSeriesWriter).
+template <class Writer>
+void append(Writer& writer, const GroupsRow& r) {
+    std::vector<FieldValue> f;
+    f.push_back({"group_id", scalar(r.group_id)});
+    f.push_back({"visible", scalar(r.visible)});
+    f.push_back({"path", scalar(r.path)});
+    f.push_back({"reference_frame", scalar(r.reference_frame)});
+    writer.append(r.time_ns, f);
+}
+
+/// Appends every sample of `c` at once (SeriesWriter::append_many).
+template <class Writer>
+void append(Writer& writer, const GroupsColumns& c) {
+    std::vector<FieldValue> f;
+    f.push_back({"group_id", view(c.group_id)});
+    f.push_back(
+        {"visible", ConstArrayView{DType::Bool, {c.visible.size()}, c.visible.data()}});
+    f.push_back({"path", ConstArrayView{DType::Bool, {c.path.size()}, c.path.data()}});
+    f.push_back({"reference_frame", view(c.reference_frame)});
+    writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
+}
+
+/// Samples [start, start + count) of 'groups'; empty when the node has
+/// no such series.
+[[nodiscard]] inline GroupsColumns read_groups(const NodeReader& node,
+                                               std::uint64_t start = 0,
+                                               std::uint64_t count = all) {
+    GroupsColumns c;
+    if (!node.has_series("groups")) return c;
+    const SeriesReader s = node.series("groups");
+    c.time_ns = s.time(start, count);
+    {
+        Array a = s.read("group_id", start, count);
+        c.group_id = detail::scalars<std::uint32_t>(a);
+    }
+    {
+        Array a = s.read("visible", start, count);
+        c.visible = detail::bytes_of_bools(a);
+    }
+    {
+        Array a = s.read("path", start, count);
+        c.path = detail::bytes_of_bools(a);
+    }
+    {
+        Array a = s.read("reference_frame", start, count);
+        c.reference_frame = detail::scalars<std::uint32_t>(a);
+    }
+    return c;
+}
+/// The same as rows.
+[[nodiscard]] inline std::vector<GroupsRow> read_groups_rows(const NodeReader& node,
+                                                             std::uint64_t start = 0,
+                                                             std::uint64_t count = all) {
+    const GroupsColumns c = read_groups(node, start, count);
+    std::vector<GroupsRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
+}
+
+/// Series 'memberships' (inline): Which groups a point belongs to: one row per point and
+/// group, a point's groups oldest first.
+inline constexpr std::string_view memberships_series = "memberships";
+
+/// One sample of 'memberships'. Array fields hold their own dtype and shape;
+/// optional fields left empty are not written (stored as NaN / 0).
+struct MembershipsRow {
+    std::int64_t time_ns{0};
+    std::uint32_t point_id{};
+    std::uint32_t group_id{};
+};
+
+/// Many samples of 'memberships' as columns (bool as 0/1 bytes; array fields
+/// one Array [count, sample shape...]). An empty optional column is not written.
+struct MembershipsColumns {
+    std::vector<std::int64_t> time_ns;
+    std::vector<std::uint32_t> point_id;
+    std::vector<std::uint32_t> group_id;
+
+    [[nodiscard]] std::size_t size() const { return time_ns.size(); }
+    [[nodiscard]] MembershipsRow row(std::size_t i) const {
+        MembershipsRow r;
+        r.time_ns = time_ns.at(i);
+        r.point_id = point_id[i];
+        r.group_id = group_id[i];
+        return r;
+    }
+};
+
+/// Appends one sample to a 'memberships' writer (SeriesWriter or
+/// SegmentedSeriesWriter).
+template <class Writer>
+void append(Writer& writer, const MembershipsRow& r) {
+    std::vector<FieldValue> f;
+    f.push_back({"point_id", scalar(r.point_id)});
+    f.push_back({"group_id", scalar(r.group_id)});
+    writer.append(r.time_ns, f);
+}
+
+/// Appends every sample of `c` at once (SeriesWriter::append_many).
+template <class Writer>
+void append(Writer& writer, const MembershipsColumns& c) {
+    std::vector<FieldValue> f;
+    f.push_back({"point_id", view(c.point_id)});
+    f.push_back({"group_id", view(c.group_id)});
+    writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
+}
+
+/// Samples [start, start + count) of 'memberships'; empty when the node has
+/// no such series.
+[[nodiscard]] inline MembershipsColumns read_memberships(const NodeReader& node,
+                                                         std::uint64_t start = 0,
+                                                         std::uint64_t count = all) {
+    MembershipsColumns c;
+    if (!node.has_series("memberships")) return c;
+    const SeriesReader s = node.series("memberships");
+    c.time_ns = s.time(start, count);
+    {
+        Array a = s.read("point_id", start, count);
+        c.point_id = detail::scalars<std::uint32_t>(a);
+    }
+    {
+        Array a = s.read("group_id", start, count);
+        c.group_id = detail::scalars<std::uint32_t>(a);
+    }
+    return c;
+}
+/// The same as rows.
+[[nodiscard]] inline std::vector<MembershipsRow> read_memberships_rows(
+    const NodeReader& node, std::uint64_t start = 0, std::uint64_t count = all) {
+    const MembershipsColumns c = read_memberships(node, start, count);
+    std::vector<MembershipsRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
+}
+
+/// Series 'features' (inline): One row per feature.
+inline constexpr std::string_view features_series = "features";
+
+/// One sample of 'features'. Array fields hold their own dtype and shape;
+/// optional fields left empty are not written (stored as NaN / 0).
+struct FeaturesRow {
+    std::int64_t time_ns{0};
+    std::uint32_t feature_id{};
+    /// 0 line, 1 plane, 2 circle, 3 frame (u = X, v = Y, axis = Z)
+    std::uint8_t kind{};
+    /// line: a point on it; plane, circle: centre; frame: origin. [m]. shape [3]
+    std::array<double, 3> origin{};
+    /// line: unit direction; plane, circle: unit normal; frame: Z. shape [3]
+    std::array<double, 3> axis{};
+    /// plane, circle, frame: first in-plane axis (u x v = axis). shape [3]
+    std::array<double, 3> u{};
+    /// plane, circle, frame: second in-plane axis. shape [3]
+    std::array<double, 3> v{};
+    /// circle; 0 otherwise. [m]
+    double radius{};
+    /// Drawn extent: line t_min, t_max, 0, 0 along axis; plane u_min, u_max, v_min,
+    /// v_max. [m]. shape [4]
+    std::array<double, 4> extent{};
+    /// Fitted to points: the fit_* fields are meaningful
+    bool fitted{};
+    /// Points (and circle centres) the fit used
+    std::uint32_t fit_count{};
+    /// Root mean square of the deviations. [m]
+    double fit_rms{};
+    /// Largest absolute deviation. [m]
+    double fit_max_abs{};
+    /// Form error: max - min of the signed deviations (straightness, flatness,
+    /// roundness). [m]
+    double fit_form{};
+    /// Frame / cross product from lines: length of their shortest connection; plane from
+    /// lines: the farthest a line end lies off it. [m]
+    double gap{};
+    /// End of the shortest connection on the first line. [m]. shape [3]
+    std::array<double, 3> gap_a{};
+    /// End of the shortest connection on the second line. [m]. shape [3]
+    std::array<double, 3> gap_b{};
+    /// Constructions: the angle between the inputs; 0 when none. [deg]
+    double angle{};
+    bool visible{};
+    /// frame: a reference system; it stays put when the tracker is aligned to a reference
+    bool reference{};
+};
+
+/// Many samples of 'features' as columns (bool as 0/1 bytes; array fields
+/// one Array [count, sample shape...]). An empty optional column is not written.
+struct FeaturesColumns {
+    std::vector<std::int64_t> time_ns;
+    std::vector<std::uint32_t> feature_id;
+    std::vector<std::uint8_t> kind;
+    std::vector<std::array<double, 3>> origin;
+    std::vector<std::array<double, 3>> axis;
+    std::vector<std::array<double, 3>> u;
+    std::vector<std::array<double, 3>> v;
+    std::vector<double> radius;
+    std::vector<std::array<double, 4>> extent;
+    std::vector<std::uint8_t> fitted;
+    std::vector<std::uint32_t> fit_count;
+    std::vector<double> fit_rms;
+    std::vector<double> fit_max_abs;
+    std::vector<double> fit_form;
+    std::vector<double> gap;
+    std::vector<std::array<double, 3>> gap_a;
+    std::vector<std::array<double, 3>> gap_b;
+    std::vector<double> angle;
+    std::vector<std::uint8_t> visible;
+    std::vector<std::uint8_t> reference;
+
+    [[nodiscard]] std::size_t size() const { return time_ns.size(); }
+    [[nodiscard]] FeaturesRow row(std::size_t i) const {
+        FeaturesRow r;
+        r.time_ns = time_ns.at(i);
+        r.feature_id = feature_id[i];
+        r.kind = kind[i];
+        r.origin = origin[i];
+        r.axis = axis[i];
+        r.u = u[i];
+        r.v = v[i];
+        r.radius = radius[i];
+        r.extent = extent[i];
+        r.fitted = fitted[i] != 0;
+        r.fit_count = fit_count[i];
+        r.fit_rms = fit_rms[i];
+        r.fit_max_abs = fit_max_abs[i];
+        r.fit_form = fit_form[i];
+        r.gap = gap[i];
+        r.gap_a = gap_a[i];
+        r.gap_b = gap_b[i];
+        r.angle = angle[i];
+        r.visible = visible[i] != 0;
+        r.reference = reference[i] != 0;
+        return r;
+    }
+};
+
+/// Appends one sample to a 'features' writer (SeriesWriter or
+/// SegmentedSeriesWriter).
+template <class Writer>
+void append(Writer& writer, const FeaturesRow& r) {
+    std::vector<FieldValue> f;
+    f.push_back({"feature_id", scalar(r.feature_id)});
+    f.push_back({"kind", scalar(r.kind)});
+    f.push_back({"origin", view(r.origin.data(), {3})});
+    f.push_back({"axis", view(r.axis.data(), {3})});
+    f.push_back({"u", view(r.u.data(), {3})});
+    f.push_back({"v", view(r.v.data(), {3})});
+    f.push_back({"radius", scalar(r.radius)});
+    f.push_back({"extent", view(r.extent.data(), {4})});
+    f.push_back({"fitted", scalar(r.fitted)});
+    f.push_back({"fit_count", scalar(r.fit_count)});
+    f.push_back({"fit_rms", scalar(r.fit_rms)});
+    f.push_back({"fit_max_abs", scalar(r.fit_max_abs)});
+    f.push_back({"fit_form", scalar(r.fit_form)});
+    f.push_back({"gap", scalar(r.gap)});
+    f.push_back({"gap_a", view(r.gap_a.data(), {3})});
+    f.push_back({"gap_b", view(r.gap_b.data(), {3})});
+    f.push_back({"angle", scalar(r.angle)});
+    f.push_back({"visible", scalar(r.visible)});
+    f.push_back({"reference", scalar(r.reference)});
+    writer.append(r.time_ns, f);
+}
+
+/// Appends every sample of `c` at once (SeriesWriter::append_many).
+template <class Writer>
+void append(Writer& writer, const FeaturesColumns& c) {
+    std::vector<FieldValue> f;
+    f.push_back({"feature_id", view(c.feature_id)});
+    f.push_back({"kind", view(c.kind)});
+    f.push_back({"origin", view(reinterpret_cast<const double*>(c.origin.data()),
+                                {c.origin.size() * 3})});
+    f.push_back({"axis", view(reinterpret_cast<const double*>(c.axis.data()),
+                              {c.axis.size() * 3})});
+    f.push_back(
+        {"u", view(reinterpret_cast<const double*>(c.u.data()), {c.u.size() * 3})});
+    f.push_back(
+        {"v", view(reinterpret_cast<const double*>(c.v.data()), {c.v.size() * 3})});
+    f.push_back({"radius", view(c.radius)});
+    f.push_back({"extent", view(reinterpret_cast<const double*>(c.extent.data()),
+                                {c.extent.size() * 4})});
+    f.push_back(
+        {"fitted", ConstArrayView{DType::Bool, {c.fitted.size()}, c.fitted.data()}});
+    f.push_back({"fit_count", view(c.fit_count)});
+    f.push_back({"fit_rms", view(c.fit_rms)});
+    f.push_back({"fit_max_abs", view(c.fit_max_abs)});
+    f.push_back({"fit_form", view(c.fit_form)});
+    f.push_back({"gap", view(c.gap)});
+    f.push_back({"gap_a", view(reinterpret_cast<const double*>(c.gap_a.data()),
+                               {c.gap_a.size() * 3})});
+    f.push_back({"gap_b", view(reinterpret_cast<const double*>(c.gap_b.data()),
+                               {c.gap_b.size() * 3})});
+    f.push_back({"angle", view(c.angle)});
+    f.push_back(
+        {"visible", ConstArrayView{DType::Bool, {c.visible.size()}, c.visible.data()}});
+    f.push_back({"reference",
+                 ConstArrayView{DType::Bool, {c.reference.size()}, c.reference.data()}});
+    writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
+}
+
+/// Samples [start, start + count) of 'features'; empty when the node has
+/// no such series.
+[[nodiscard]] inline FeaturesColumns read_features(const NodeReader& node,
+                                                   std::uint64_t start = 0,
+                                                   std::uint64_t count = all) {
+    FeaturesColumns c;
+    if (!node.has_series("features")) return c;
+    const SeriesReader s = node.series("features");
+    c.time_ns = s.time(start, count);
+    {
+        Array a = s.read("feature_id", start, count);
+        c.feature_id = detail::scalars<std::uint32_t>(a);
+    }
+    {
+        Array a = s.read("kind", start, count);
+        c.kind = detail::scalars<std::uint8_t>(a);
+    }
+    {
+        Array a = s.read("origin", start, count);
+        c.origin = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("axis", start, count);
+        c.axis = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("u", start, count);
+        c.u = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("v", start, count);
+        c.v = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("radius", start, count);
+        c.radius = detail::scalars<double>(a);
+    }
+    {
+        Array a = s.read("extent", start, count);
+        c.extent = detail::fixed_rows<std::array<double, 4>>(a);
+    }
+    {
+        Array a = s.read("fitted", start, count);
+        c.fitted = detail::bytes_of_bools(a);
+    }
+    {
+        Array a = s.read("fit_count", start, count);
+        c.fit_count = detail::scalars<std::uint32_t>(a);
+    }
+    {
+        Array a = s.read("fit_rms", start, count);
+        c.fit_rms = detail::scalars<double>(a);
+    }
+    {
+        Array a = s.read("fit_max_abs", start, count);
+        c.fit_max_abs = detail::scalars<double>(a);
+    }
+    {
+        Array a = s.read("fit_form", start, count);
+        c.fit_form = detail::scalars<double>(a);
+    }
+    {
+        Array a = s.read("gap", start, count);
+        c.gap = detail::scalars<double>(a);
+    }
+    {
+        Array a = s.read("gap_a", start, count);
+        c.gap_a = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("gap_b", start, count);
+        c.gap_b = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("angle", start, count);
+        c.angle = detail::scalars<double>(a);
+    }
+    {
+        Array a = s.read("visible", start, count);
+        c.visible = detail::bytes_of_bools(a);
+    }
+    {
+        Array a = s.read("reference", start, count);
+        c.reference = detail::bytes_of_bools(a);
+    }
+    return c;
+}
+/// The same as rows.
+[[nodiscard]] inline std::vector<FeaturesRow> read_features_rows(
+    const NodeReader& node, std::uint64_t start = 0, std::uint64_t count = all) {
+    const FeaturesColumns c = read_features(node, start, count);
+    std::vector<FeaturesRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
+}
+
+/// Series 'feature_inputs' (inline): The points a feature was fitted to, in order.
+inline constexpr std::string_view feature_inputs_series = "feature_inputs";
+
+/// One sample of 'feature_inputs'. Array fields hold their own dtype and shape;
+/// optional fields left empty are not written (stored as NaN / 0).
+struct FeatureInputsRow {
+    std::int64_t time_ns{0};
+    std::uint32_t feature_id{};
+    std::uint32_t point_id{};
+};
+
+/// Many samples of 'feature_inputs' as columns (bool as 0/1 bytes; array fields
+/// one Array [count, sample shape...]). An empty optional column is not written.
+struct FeatureInputsColumns {
+    std::vector<std::int64_t> time_ns;
+    std::vector<std::uint32_t> feature_id;
+    std::vector<std::uint32_t> point_id;
+
+    [[nodiscard]] std::size_t size() const { return time_ns.size(); }
+    [[nodiscard]] FeatureInputsRow row(std::size_t i) const {
+        FeatureInputsRow r;
+        r.time_ns = time_ns.at(i);
+        r.feature_id = feature_id[i];
+        r.point_id = point_id[i];
+        return r;
+    }
+};
+
+/// Appends one sample to a 'feature_inputs' writer (SeriesWriter or
+/// SegmentedSeriesWriter).
+template <class Writer>
+void append(Writer& writer, const FeatureInputsRow& r) {
+    std::vector<FieldValue> f;
+    f.push_back({"feature_id", scalar(r.feature_id)});
+    f.push_back({"point_id", scalar(r.point_id)});
+    writer.append(r.time_ns, f);
+}
+
+/// Appends every sample of `c` at once (SeriesWriter::append_many).
+template <class Writer>
+void append(Writer& writer, const FeatureInputsColumns& c) {
+    std::vector<FieldValue> f;
+    f.push_back({"feature_id", view(c.feature_id)});
+    f.push_back({"point_id", view(c.point_id)});
+    writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
+}
+
+/// Samples [start, start + count) of 'feature_inputs'; empty when the node has
+/// no such series.
+[[nodiscard]] inline FeatureInputsColumns read_feature_inputs(const NodeReader& node,
+                                                              std::uint64_t start = 0,
+                                                              std::uint64_t count = all) {
+    FeatureInputsColumns c;
+    if (!node.has_series("feature_inputs")) return c;
+    const SeriesReader s = node.series("feature_inputs");
+    c.time_ns = s.time(start, count);
+    {
+        Array a = s.read("feature_id", start, count);
+        c.feature_id = detail::scalars<std::uint32_t>(a);
+    }
+    {
+        Array a = s.read("point_id", start, count);
+        c.point_id = detail::scalars<std::uint32_t>(a);
+    }
+    return c;
+}
+/// The same as rows.
+[[nodiscard]] inline std::vector<FeatureInputsRow> read_feature_inputs_rows(
+    const NodeReader& node, std::uint64_t start = 0, std::uint64_t count = all) {
+    const FeatureInputsColumns c = read_feature_inputs(node, start, count);
+    std::vector<FeatureInputsRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
+}
+
+/// Series 'feature_sources' (inline): The features a feature was built from, in order
+/// (fits: the circles whose centres were used).
+inline constexpr std::string_view feature_sources_series = "feature_sources";
+
+/// One sample of 'feature_sources'. Array fields hold their own dtype and shape;
+/// optional fields left empty are not written (stored as NaN / 0).
+struct FeatureSourcesRow {
+    std::int64_t time_ns{0};
+    std::uint32_t feature_id{};
+    /// feature_id of the input feature
+    std::uint32_t source_id{};
+};
+
+/// Many samples of 'feature_sources' as columns (bool as 0/1 bytes; array fields
+/// one Array [count, sample shape...]). An empty optional column is not written.
+struct FeatureSourcesColumns {
+    std::vector<std::int64_t> time_ns;
+    std::vector<std::uint32_t> feature_id;
+    std::vector<std::uint32_t> source_id;
+
+    [[nodiscard]] std::size_t size() const { return time_ns.size(); }
+    [[nodiscard]] FeatureSourcesRow row(std::size_t i) const {
+        FeatureSourcesRow r;
+        r.time_ns = time_ns.at(i);
+        r.feature_id = feature_id[i];
+        r.source_id = source_id[i];
+        return r;
+    }
+};
+
+/// Appends one sample to a 'feature_sources' writer (SeriesWriter or
+/// SegmentedSeriesWriter).
+template <class Writer>
+void append(Writer& writer, const FeatureSourcesRow& r) {
+    std::vector<FieldValue> f;
+    f.push_back({"feature_id", scalar(r.feature_id)});
+    f.push_back({"source_id", scalar(r.source_id)});
+    writer.append(r.time_ns, f);
+}
+
+/// Appends every sample of `c` at once (SeriesWriter::append_many).
+template <class Writer>
+void append(Writer& writer, const FeatureSourcesColumns& c) {
+    std::vector<FieldValue> f;
+    f.push_back({"feature_id", view(c.feature_id)});
+    f.push_back({"source_id", view(c.source_id)});
+    writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
+}
+
+/// Samples [start, start + count) of 'feature_sources'; empty when the node has
+/// no such series.
+[[nodiscard]] inline FeatureSourcesColumns read_feature_sources(
+    const NodeReader& node, std::uint64_t start = 0, std::uint64_t count = all) {
+    FeatureSourcesColumns c;
+    if (!node.has_series("feature_sources")) return c;
+    const SeriesReader s = node.series("feature_sources");
+    c.time_ns = s.time(start, count);
+    {
+        Array a = s.read("feature_id", start, count);
+        c.feature_id = detail::scalars<std::uint32_t>(a);
+    }
+    {
+        Array a = s.read("source_id", start, count);
+        c.source_id = detail::scalars<std::uint32_t>(a);
+    }
+    return c;
+}
+/// The same as rows.
+[[nodiscard]] inline std::vector<FeatureSourcesRow> read_feature_sources_rows(
+    const NodeReader& node, std::uint64_t start = 0, std::uint64_t count = all) {
+    const FeatureSourcesColumns c = read_feature_sources(node, start, count);
+    std::vector<FeatureSourcesRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
+}
+
+/// Series 'constructions' (inline): Points built from features (intersections, centres):
+/// one row per such point.
+inline constexpr std::string_view constructions_series = "constructions";
+
+/// One sample of 'constructions'. Array fields hold their own dtype and shape;
+/// optional fields left empty are not written (stored as NaN / 0).
+struct ConstructionsRow {
+    std::int64_t time_ns{0};
+    std::uint32_t point_id{};
+    /// line x line: length of the shortest connection; the point is its middle. [m]
+    double gap{};
+    /// [m]. shape [3]
+    std::array<double, 3> gap_a{};
+    /// [m]. shape [3]
+    std::array<double, 3> gap_b{};
+    /// Angle between the inputs; 0 when none. [deg]
+    double angle{};
+};
+
+/// Many samples of 'constructions' as columns (bool as 0/1 bytes; array fields
+/// one Array [count, sample shape...]). An empty optional column is not written.
+struct ConstructionsColumns {
+    std::vector<std::int64_t> time_ns;
+    std::vector<std::uint32_t> point_id;
+    std::vector<double> gap;
+    std::vector<std::array<double, 3>> gap_a;
+    std::vector<std::array<double, 3>> gap_b;
+    std::vector<double> angle;
+
+    [[nodiscard]] std::size_t size() const { return time_ns.size(); }
+    [[nodiscard]] ConstructionsRow row(std::size_t i) const {
+        ConstructionsRow r;
+        r.time_ns = time_ns.at(i);
+        r.point_id = point_id[i];
+        r.gap = gap[i];
+        r.gap_a = gap_a[i];
+        r.gap_b = gap_b[i];
+        r.angle = angle[i];
+        return r;
+    }
+};
+
+/// Appends one sample to a 'constructions' writer (SeriesWriter or
+/// SegmentedSeriesWriter).
+template <class Writer>
+void append(Writer& writer, const ConstructionsRow& r) {
+    std::vector<FieldValue> f;
+    f.push_back({"point_id", scalar(r.point_id)});
+    f.push_back({"gap", scalar(r.gap)});
+    f.push_back({"gap_a", view(r.gap_a.data(), {3})});
+    f.push_back({"gap_b", view(r.gap_b.data(), {3})});
+    f.push_back({"angle", scalar(r.angle)});
+    writer.append(r.time_ns, f);
+}
+
+/// Appends every sample of `c` at once (SeriesWriter::append_many).
+template <class Writer>
+void append(Writer& writer, const ConstructionsColumns& c) {
+    std::vector<FieldValue> f;
+    f.push_back({"point_id", view(c.point_id)});
+    f.push_back({"gap", view(c.gap)});
+    f.push_back({"gap_a", view(reinterpret_cast<const double*>(c.gap_a.data()),
+                               {c.gap_a.size() * 3})});
+    f.push_back({"gap_b", view(reinterpret_cast<const double*>(c.gap_b.data()),
+                               {c.gap_b.size() * 3})});
+    f.push_back({"angle", view(c.angle)});
+    writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
+}
+
+/// Samples [start, start + count) of 'constructions'; empty when the node has
+/// no such series.
+[[nodiscard]] inline ConstructionsColumns read_constructions(const NodeReader& node,
+                                                             std::uint64_t start = 0,
+                                                             std::uint64_t count = all) {
+    ConstructionsColumns c;
+    if (!node.has_series("constructions")) return c;
+    const SeriesReader s = node.series("constructions");
+    c.time_ns = s.time(start, count);
+    {
+        Array a = s.read("point_id", start, count);
+        c.point_id = detail::scalars<std::uint32_t>(a);
+    }
+    {
+        Array a = s.read("gap", start, count);
+        c.gap = detail::scalars<double>(a);
+    }
+    {
+        Array a = s.read("gap_a", start, count);
+        c.gap_a = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("gap_b", start, count);
+        c.gap_b = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("angle", start, count);
+        c.angle = detail::scalars<double>(a);
+    }
+    return c;
+}
+/// The same as rows.
+[[nodiscard]] inline std::vector<ConstructionsRow> read_constructions_rows(
+    const NodeReader& node, std::uint64_t start = 0, std::uint64_t count = all) {
+    const ConstructionsColumns c = read_constructions(node, start, count);
+    std::vector<ConstructionsRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
+}
+
+/// Series 'construction_sources' (inline): The features a constructed point was built
+/// from, in order.
+inline constexpr std::string_view construction_sources_series = "construction_sources";
+
+/// One sample of 'construction_sources'. Array fields hold their own dtype and shape;
+/// optional fields left empty are not written (stored as NaN / 0).
+struct ConstructionSourcesRow {
+    std::int64_t time_ns{0};
+    std::uint32_t point_id{};
+    std::uint32_t feature_id{};
+};
+
+/// Many samples of 'construction_sources' as columns (bool as 0/1 bytes; array fields
+/// one Array [count, sample shape...]). An empty optional column is not written.
+struct ConstructionSourcesColumns {
+    std::vector<std::int64_t> time_ns;
+    std::vector<std::uint32_t> point_id;
+    std::vector<std::uint32_t> feature_id;
+
+    [[nodiscard]] std::size_t size() const { return time_ns.size(); }
+    [[nodiscard]] ConstructionSourcesRow row(std::size_t i) const {
+        ConstructionSourcesRow r;
+        r.time_ns = time_ns.at(i);
+        r.point_id = point_id[i];
+        r.feature_id = feature_id[i];
+        return r;
+    }
+};
+
+/// Appends one sample to a 'construction_sources' writer (SeriesWriter or
+/// SegmentedSeriesWriter).
+template <class Writer>
+void append(Writer& writer, const ConstructionSourcesRow& r) {
+    std::vector<FieldValue> f;
+    f.push_back({"point_id", scalar(r.point_id)});
+    f.push_back({"feature_id", scalar(r.feature_id)});
+    writer.append(r.time_ns, f);
+}
+
+/// Appends every sample of `c` at once (SeriesWriter::append_many).
+template <class Writer>
+void append(Writer& writer, const ConstructionSourcesColumns& c) {
+    std::vector<FieldValue> f;
+    f.push_back({"point_id", view(c.point_id)});
+    f.push_back({"feature_id", view(c.feature_id)});
+    writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
+}
+
+/// Samples [start, start + count) of 'construction_sources'; empty when the node has
+/// no such series.
+[[nodiscard]] inline ConstructionSourcesColumns read_construction_sources(
+    const NodeReader& node, std::uint64_t start = 0, std::uint64_t count = all) {
+    ConstructionSourcesColumns c;
+    if (!node.has_series("construction_sources")) return c;
+    const SeriesReader s = node.series("construction_sources");
+    c.time_ns = s.time(start, count);
+    {
+        Array a = s.read("point_id", start, count);
+        c.point_id = detail::scalars<std::uint32_t>(a);
+    }
+    {
+        Array a = s.read("feature_id", start, count);
+        c.feature_id = detail::scalars<std::uint32_t>(a);
+    }
+    return c;
+}
+/// The same as rows.
+[[nodiscard]] inline std::vector<ConstructionSourcesRow> read_construction_sources_rows(
+    const NodeReader& node, std::uint64_t start = 0, std::uint64_t count = all) {
+    const ConstructionSourcesColumns c = read_construction_sources(node, start, count);
+    std::vector<ConstructionSourcesRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
+}
+
+}  // namespace spatial
+
 /// raybotic.trajectory_plan/1 (trajectories): Planned scan trajectories, driven one after
 /// another in the order of the trajectories table. Each trajectory is an orbit (circle or
 /// laminography) about a centre; its poses are the planned scan poses: the ROI frame (z

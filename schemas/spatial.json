@@ -1,0 +1,117 @@
+{
+  "schema": "raybotic.spatial",
+  "version": 1,
+  "category": "spatial",
+  "description": "Laser tracker work of a viewer's 'Spatial' panel: points (measured, recorded paths, projected, constructed, reference points), groups of points and geometric features (line, plane, circle, coordinate frame) with what they were built from. Positions are in the scan's world frame, or for a reference node (attribute reference_frame) in that reference system. Ids are unique across points, groups and features of one node. Names and notes are string arrays, one entry per table row, because series hold no strings. Every row's time = when the node was written. Lengths are metres.",
+  "attributes": {
+    "application": { "dtype": "string", "required": true, "description": "What wrote the node, e.g. RayBotic Viewer 0.3.5." },
+    "modified": { "dtype": "string", "description": "ISO 8601 UTC." },
+    "name": { "dtype": "string", "description": "Name shown to the user, e.g. the reference system or the measurement." },
+    "reference_frame": {
+      "dtype": "string",
+      "description": "Set for a reference node: the name of the reference system (e.g. Zelle1, Drehtisch) whose coordinates the points' positions are given in. Loading it creates one reference group in that system."
+    },
+    "tracker_pose": {
+      "dtype": "float64",
+      "array": true,
+      "units": "m",
+      "description": "Tracker to world, 4x4 row-major rigid transform (x, y, z, 1); translation in m. The pose the measurements were taken with (it may have been aligned to a reference system)."
+    },
+    "point_names": { "dtype": "string", "array": true, "description": "Name of each row of 'points'." },
+    "point_notes": { "dtype": "string", "array": true, "description": "How each row of 'points' came about, e.g. 'P3 -> PL1', 'L1 x L2'; empty when none." },
+    "group_names": { "dtype": "string", "array": true, "description": "Name of each row of 'groups'." },
+    "feature_names": { "dtype": "string", "array": true, "description": "Name of each row of 'features'." },
+    "feature_derivations": { "dtype": "string", "array": true, "description": "How each row of 'features' was built, e.g. 'PL1 x PL2'; empty for fits to points only." }
+  },
+  "series": {
+    "points": {
+      "storage": "inline",
+      "description": "One row per point.",
+      "fields": {
+        "point_id": { "dtype": "uint32" },
+        "position": { "dtype": "float64", "shape": [3], "units": "m", "description": "World position; for a reference node in the reference system." },
+        "sigma": { "dtype": "float64", "units": "m", "description": "Uncertainty the tracker reported; 0 when none." },
+        "origin": { "dtype": "uint8", "description": "0 measured (delta-sigma), 1 streamed (reading of a recorded path), 2 projected onto a plane, 3 constructed from features or moved, 4 reference point." },
+        "visible": { "dtype": "bool" }
+      }
+    },
+    "groups": {
+      "storage": "inline",
+      "description": "One row per group of points (single measurements, recorded paths, fit inputs, reference points).",
+      "fields": {
+        "group_id": { "dtype": "uint32" },
+        "visible": { "dtype": "bool" },
+        "path": { "dtype": "bool", "description": "A path recorded from the tracker's stream." },
+        "reference_frame": { "dtype": "uint32", "description": "Reference group: feature_id of the frame of its reference system; 0 otherwise." }
+      }
+    },
+    "memberships": {
+      "storage": "inline",
+      "description": "Which groups a point belongs to: one row per point and group, a point's groups oldest first.",
+      "fields": {
+        "point_id": { "dtype": "uint32" },
+        "group_id": { "dtype": "uint32" }
+      }
+    },
+    "features": {
+      "storage": "inline",
+      "description": "One row per feature.",
+      "fields": {
+        "feature_id": { "dtype": "uint32" },
+        "kind": { "dtype": "uint8", "description": "0 line, 1 plane, 2 circle, 3 frame (u = X, v = Y, axis = Z)." },
+        "origin": { "dtype": "float64", "shape": [3], "units": "m", "description": "line: a point on it; plane, circle: centre; frame: origin." },
+        "axis": { "dtype": "float64", "shape": [3], "description": "line: unit direction; plane, circle: unit normal; frame: Z." },
+        "u": { "dtype": "float64", "shape": [3], "description": "plane, circle, frame: first in-plane axis (u x v = axis)." },
+        "v": { "dtype": "float64", "shape": [3], "description": "plane, circle, frame: second in-plane axis." },
+        "radius": { "dtype": "float64", "units": "m", "description": "circle; 0 otherwise." },
+        "extent": { "dtype": "float64", "shape": [4], "units": "m", "description": "Drawn extent: line t_min, t_max, 0, 0 along axis; plane u_min, u_max, v_min, v_max." },
+        "fitted": { "dtype": "bool", "description": "Fitted to points: the fit_* fields are meaningful." },
+        "fit_count": { "dtype": "uint32", "description": "Points (and circle centres) the fit used." },
+        "fit_rms": { "dtype": "float64", "units": "m", "description": "Root mean square of the deviations." },
+        "fit_max_abs": { "dtype": "float64", "units": "m", "description": "Largest absolute deviation." },
+        "fit_form": { "dtype": "float64", "units": "m", "description": "Form error: max - min of the signed deviations (straightness, flatness, roundness)." },
+        "gap": { "dtype": "float64", "units": "m", "description": "Frame / cross product from lines: length of their shortest connection; plane from lines: the farthest a line end lies off it." },
+        "gap_a": { "dtype": "float64", "shape": [3], "units": "m", "description": "End of the shortest connection on the first line." },
+        "gap_b": { "dtype": "float64", "shape": [3], "units": "m", "description": "End of the shortest connection on the second line." },
+        "angle": { "dtype": "float64", "units": "deg", "description": "Constructions: the angle between the inputs; 0 when none." },
+        "visible": { "dtype": "bool" },
+        "reference": { "dtype": "bool", "description": "frame: a reference system; it stays put when the tracker is aligned to a reference." }
+      }
+    },
+    "feature_inputs": {
+      "storage": "inline",
+      "description": "The points a feature was fitted to, in order.",
+      "fields": {
+        "feature_id": { "dtype": "uint32" },
+        "point_id": { "dtype": "uint32" }
+      }
+    },
+    "feature_sources": {
+      "storage": "inline",
+      "description": "The features a feature was built from, in order (fits: the circles whose centres were used).",
+      "fields": {
+        "feature_id": { "dtype": "uint32" },
+        "source_id": { "dtype": "uint32", "description": "feature_id of the input feature." }
+      }
+    },
+    "constructions": {
+      "storage": "inline",
+      "description": "Points built from features (intersections, centres): one row per such point.",
+      "fields": {
+        "point_id": { "dtype": "uint32" },
+        "gap": { "dtype": "float64", "units": "m", "description": "line x line: length of the shortest connection; the point is its middle." },
+        "gap_a": { "dtype": "float64", "shape": [3], "units": "m" },
+        "gap_b": { "dtype": "float64", "shape": [3], "units": "m" },
+        "angle": { "dtype": "float64", "units": "deg", "description": "Angle between the inputs; 0 when none." }
+      }
+    },
+    "construction_sources": {
+      "storage": "inline",
+      "description": "The features a constructed point was built from, in order.",
+      "fields": {
+        "point_id": { "dtype": "uint32" },
+        "feature_id": { "dtype": "uint32" }
+      }
+    }
+  }
+}

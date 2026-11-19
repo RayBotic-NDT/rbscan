@@ -1563,6 +1563,283 @@ TEST(SchemaApi, SimulationSceneRoundTrips) {
     }
 }
 
+TEST(SchemaApi, SpatialRoundTrips) {
+    TempDir dir;
+    sc::spatial::Attributes a;
+    a.application = std::string("v0");
+    a.modified = std::string("v1");
+    a.name = std::string("v2");
+    a.reference_frame = std::string("v3");
+    a.tracker_pose = std::vector<double>{4.25, 5.25};
+    a.point_names = std::vector<std::string>{std::string("v5"), std::string("v6")};
+    a.point_notes = std::vector<std::string>{std::string("v6"), std::string("v7")};
+    a.group_names = std::vector<std::string>{std::string("v7"), std::string("v8")};
+    a.feature_names = std::vector<std::string>{std::string("v8"), std::string("v9")};
+    a.feature_derivations =
+        std::vector<std::string>{std::string("v9"), std::string("v10")};
+    a.extra["custom_note"] = std::string("kept");
+    auto scan = rs::ScanWriter::create(dir.path());
+    auto written = sc::spatial::add(scan, "n0", a);
+    sc::spatial::PointsRow points_row;
+    points_row.time_ns = 42;
+    points_row.point_id = std::uint32_t{2};
+    points_row.position = std::array<double, 3>{1.25, 2.25, 3.25};
+    points_row.sigma = 2.25;
+    points_row.origin = std::uint8_t{5};
+    points_row.visible = true;
+    auto points_w = written.series("points", {});
+    sc::spatial::append(points_w, points_row);
+    sc::spatial::PointsColumns points_cols;
+    for (int k = 0; k < 2; ++k) {
+        points_cols.time_ns.push_back(43 + k);
+        points_cols.point_id.push_back(points_row.point_id);
+        points_cols.position.push_back(points_row.position);
+        points_cols.sigma.push_back(points_row.sigma);
+        points_cols.origin.push_back(points_row.origin);
+        points_cols.visible.push_back(points_row.visible ? 1 : 0);
+    }
+    sc::spatial::append(points_w, points_cols);
+    sc::spatial::GroupsRow groups_row;
+    groups_row.time_ns = 42;
+    groups_row.group_id = std::uint32_t{2};
+    groups_row.visible = false;
+    groups_row.path = true;
+    groups_row.reference_frame = std::uint32_t{5};
+    auto groups_w = written.series("groups", {});
+    sc::spatial::append(groups_w, groups_row);
+    sc::spatial::GroupsColumns groups_cols;
+    for (int k = 0; k < 2; ++k) {
+        groups_cols.time_ns.push_back(43 + k);
+        groups_cols.group_id.push_back(groups_row.group_id);
+        groups_cols.visible.push_back(groups_row.visible ? 1 : 0);
+        groups_cols.path.push_back(groups_row.path ? 1 : 0);
+        groups_cols.reference_frame.push_back(groups_row.reference_frame);
+    }
+    sc::spatial::append(groups_w, groups_cols);
+    sc::spatial::MembershipsRow memberships_row;
+    memberships_row.time_ns = 42;
+    memberships_row.point_id = std::uint32_t{2};
+    memberships_row.group_id = std::uint32_t{3};
+    auto memberships_w = written.series("memberships", {});
+    sc::spatial::append(memberships_w, memberships_row);
+    sc::spatial::MembershipsColumns memberships_cols;
+    for (int k = 0; k < 2; ++k) {
+        memberships_cols.time_ns.push_back(43 + k);
+        memberships_cols.point_id.push_back(memberships_row.point_id);
+        memberships_cols.group_id.push_back(memberships_row.group_id);
+    }
+    sc::spatial::append(memberships_w, memberships_cols);
+    sc::spatial::FeaturesRow features_row;
+    features_row.time_ns = 42;
+    features_row.feature_id = std::uint32_t{2};
+    features_row.kind = std::uint8_t{3};
+    features_row.origin = std::array<double, 3>{2.25, 3.25, 4.25};
+    features_row.axis = std::array<double, 3>{3.25, 4.25, 5.25};
+    features_row.u = std::array<double, 3>{4.25, 5.25, 6.25};
+    features_row.v = std::array<double, 3>{5.25, 6.25, 7.25};
+    features_row.radius = 6.25;
+    features_row.extent = std::array<double, 4>{7.25, 8.25, 9.25, 10.25};
+    features_row.fitted = true;
+    features_row.fit_count = std::uint32_t{11};
+    features_row.fit_rms = 10.25;
+    features_row.fit_max_abs = 11.25;
+    features_row.fit_form = 12.25;
+    features_row.gap = 13.25;
+    features_row.gap_a = std::array<double, 3>{14.25, 15.25, 16.25};
+    features_row.gap_b = std::array<double, 3>{15.25, 16.25, 17.25};
+    features_row.angle = 16.25;
+    features_row.visible = false;
+    features_row.reference = true;
+    auto features_w = written.series("features", {});
+    sc::spatial::append(features_w, features_row);
+    sc::spatial::FeaturesColumns features_cols;
+    for (int k = 0; k < 2; ++k) {
+        features_cols.time_ns.push_back(43 + k);
+        features_cols.feature_id.push_back(features_row.feature_id);
+        features_cols.kind.push_back(features_row.kind);
+        features_cols.origin.push_back(features_row.origin);
+        features_cols.axis.push_back(features_row.axis);
+        features_cols.u.push_back(features_row.u);
+        features_cols.v.push_back(features_row.v);
+        features_cols.radius.push_back(features_row.radius);
+        features_cols.extent.push_back(features_row.extent);
+        features_cols.fitted.push_back(features_row.fitted ? 1 : 0);
+        features_cols.fit_count.push_back(features_row.fit_count);
+        features_cols.fit_rms.push_back(features_row.fit_rms);
+        features_cols.fit_max_abs.push_back(features_row.fit_max_abs);
+        features_cols.fit_form.push_back(features_row.fit_form);
+        features_cols.gap.push_back(features_row.gap);
+        features_cols.gap_a.push_back(features_row.gap_a);
+        features_cols.gap_b.push_back(features_row.gap_b);
+        features_cols.angle.push_back(features_row.angle);
+        features_cols.visible.push_back(features_row.visible ? 1 : 0);
+        features_cols.reference.push_back(features_row.reference ? 1 : 0);
+    }
+    sc::spatial::append(features_w, features_cols);
+    sc::spatial::FeatureInputsRow feature_inputs_row;
+    feature_inputs_row.time_ns = 42;
+    feature_inputs_row.feature_id = std::uint32_t{2};
+    feature_inputs_row.point_id = std::uint32_t{3};
+    auto feature_inputs_w = written.series("feature_inputs", {});
+    sc::spatial::append(feature_inputs_w, feature_inputs_row);
+    sc::spatial::FeatureInputsColumns feature_inputs_cols;
+    for (int k = 0; k < 2; ++k) {
+        feature_inputs_cols.time_ns.push_back(43 + k);
+        feature_inputs_cols.feature_id.push_back(feature_inputs_row.feature_id);
+        feature_inputs_cols.point_id.push_back(feature_inputs_row.point_id);
+    }
+    sc::spatial::append(feature_inputs_w, feature_inputs_cols);
+    sc::spatial::FeatureSourcesRow feature_sources_row;
+    feature_sources_row.time_ns = 42;
+    feature_sources_row.feature_id = std::uint32_t{2};
+    feature_sources_row.source_id = std::uint32_t{3};
+    auto feature_sources_w = written.series("feature_sources", {});
+    sc::spatial::append(feature_sources_w, feature_sources_row);
+    sc::spatial::FeatureSourcesColumns feature_sources_cols;
+    for (int k = 0; k < 2; ++k) {
+        feature_sources_cols.time_ns.push_back(43 + k);
+        feature_sources_cols.feature_id.push_back(feature_sources_row.feature_id);
+        feature_sources_cols.source_id.push_back(feature_sources_row.source_id);
+    }
+    sc::spatial::append(feature_sources_w, feature_sources_cols);
+    sc::spatial::ConstructionsRow constructions_row;
+    constructions_row.time_ns = 42;
+    constructions_row.point_id = std::uint32_t{2};
+    constructions_row.gap = 1.25;
+    constructions_row.gap_a = std::array<double, 3>{2.25, 3.25, 4.25};
+    constructions_row.gap_b = std::array<double, 3>{3.25, 4.25, 5.25};
+    constructions_row.angle = 4.25;
+    auto constructions_w = written.series("constructions", {});
+    sc::spatial::append(constructions_w, constructions_row);
+    sc::spatial::ConstructionsColumns constructions_cols;
+    for (int k = 0; k < 2; ++k) {
+        constructions_cols.time_ns.push_back(43 + k);
+        constructions_cols.point_id.push_back(constructions_row.point_id);
+        constructions_cols.gap.push_back(constructions_row.gap);
+        constructions_cols.gap_a.push_back(constructions_row.gap_a);
+        constructions_cols.gap_b.push_back(constructions_row.gap_b);
+        constructions_cols.angle.push_back(constructions_row.angle);
+    }
+    sc::spatial::append(constructions_w, constructions_cols);
+    sc::spatial::ConstructionSourcesRow construction_sources_row;
+    construction_sources_row.time_ns = 42;
+    construction_sources_row.point_id = std::uint32_t{2};
+    construction_sources_row.feature_id = std::uint32_t{3};
+    auto construction_sources_w = written.series("construction_sources", {});
+    sc::spatial::append(construction_sources_w, construction_sources_row);
+    sc::spatial::ConstructionSourcesColumns construction_sources_cols;
+    for (int k = 0; k < 2; ++k) {
+        construction_sources_cols.time_ns.push_back(43 + k);
+        construction_sources_cols.point_id.push_back(construction_sources_row.point_id);
+        construction_sources_cols.feature_id.push_back(
+            construction_sources_row.feature_id);
+    }
+    sc::spatial::append(construction_sources_w, construction_sources_cols);
+    scan.finalize();  // closes the master; the reader opens it below
+    const auto reader = rs::ScanReader::open(dir.path());
+    const auto node = reader.node("spatial/n0");
+    const auto b = sc::spatial::read(node);
+    EXPECT_EQ(a.to_attributes(), b.to_attributes());
+    EXPECT_EQ(std::get<std::string>(b.extra.at("custom_note")), "kept");
+    {
+        const auto rows = sc::spatial::read_points_rows(node);
+        ASSERT_EQ(rows.size(), 3u);
+        EXPECT_EQ(rows[2].time_ns, 44);
+        for (const auto& r : rows) {
+            EXPECT_EQ(r.point_id, points_row.point_id);
+            EXPECT_EQ(r.position, points_row.position);
+            EXPECT_EQ(r.sigma, points_row.sigma);
+            EXPECT_EQ(r.origin, points_row.origin);
+            EXPECT_EQ(r.visible, points_row.visible);
+        }
+    }
+    {
+        const auto rows = sc::spatial::read_groups_rows(node);
+        ASSERT_EQ(rows.size(), 3u);
+        EXPECT_EQ(rows[2].time_ns, 44);
+        for (const auto& r : rows) {
+            EXPECT_EQ(r.group_id, groups_row.group_id);
+            EXPECT_EQ(r.visible, groups_row.visible);
+            EXPECT_EQ(r.path, groups_row.path);
+            EXPECT_EQ(r.reference_frame, groups_row.reference_frame);
+        }
+    }
+    {
+        const auto rows = sc::spatial::read_memberships_rows(node);
+        ASSERT_EQ(rows.size(), 3u);
+        EXPECT_EQ(rows[2].time_ns, 44);
+        for (const auto& r : rows) {
+            EXPECT_EQ(r.point_id, memberships_row.point_id);
+            EXPECT_EQ(r.group_id, memberships_row.group_id);
+        }
+    }
+    {
+        const auto rows = sc::spatial::read_features_rows(node);
+        ASSERT_EQ(rows.size(), 3u);
+        EXPECT_EQ(rows[2].time_ns, 44);
+        for (const auto& r : rows) {
+            EXPECT_EQ(r.feature_id, features_row.feature_id);
+            EXPECT_EQ(r.kind, features_row.kind);
+            EXPECT_EQ(r.origin, features_row.origin);
+            EXPECT_EQ(r.axis, features_row.axis);
+            EXPECT_EQ(r.u, features_row.u);
+            EXPECT_EQ(r.v, features_row.v);
+            EXPECT_EQ(r.radius, features_row.radius);
+            EXPECT_EQ(r.extent, features_row.extent);
+            EXPECT_EQ(r.fitted, features_row.fitted);
+            EXPECT_EQ(r.fit_count, features_row.fit_count);
+            EXPECT_EQ(r.fit_rms, features_row.fit_rms);
+            EXPECT_EQ(r.fit_max_abs, features_row.fit_max_abs);
+            EXPECT_EQ(r.fit_form, features_row.fit_form);
+            EXPECT_EQ(r.gap, features_row.gap);
+            EXPECT_EQ(r.gap_a, features_row.gap_a);
+            EXPECT_EQ(r.gap_b, features_row.gap_b);
+            EXPECT_EQ(r.angle, features_row.angle);
+            EXPECT_EQ(r.visible, features_row.visible);
+            EXPECT_EQ(r.reference, features_row.reference);
+        }
+    }
+    {
+        const auto rows = sc::spatial::read_feature_inputs_rows(node);
+        ASSERT_EQ(rows.size(), 3u);
+        EXPECT_EQ(rows[2].time_ns, 44);
+        for (const auto& r : rows) {
+            EXPECT_EQ(r.feature_id, feature_inputs_row.feature_id);
+            EXPECT_EQ(r.point_id, feature_inputs_row.point_id);
+        }
+    }
+    {
+        const auto rows = sc::spatial::read_feature_sources_rows(node);
+        ASSERT_EQ(rows.size(), 3u);
+        EXPECT_EQ(rows[2].time_ns, 44);
+        for (const auto& r : rows) {
+            EXPECT_EQ(r.feature_id, feature_sources_row.feature_id);
+            EXPECT_EQ(r.source_id, feature_sources_row.source_id);
+        }
+    }
+    {
+        const auto rows = sc::spatial::read_constructions_rows(node);
+        ASSERT_EQ(rows.size(), 3u);
+        EXPECT_EQ(rows[2].time_ns, 44);
+        for (const auto& r : rows) {
+            EXPECT_EQ(r.point_id, constructions_row.point_id);
+            EXPECT_EQ(r.gap, constructions_row.gap);
+            EXPECT_EQ(r.gap_a, constructions_row.gap_a);
+            EXPECT_EQ(r.gap_b, constructions_row.gap_b);
+            EXPECT_EQ(r.angle, constructions_row.angle);
+        }
+    }
+    {
+        const auto rows = sc::spatial::read_construction_sources_rows(node);
+        ASSERT_EQ(rows.size(), 3u);
+        EXPECT_EQ(rows[2].time_ns, 44);
+        for (const auto& r : rows) {
+            EXPECT_EQ(r.point_id, construction_sources_row.point_id);
+            EXPECT_EQ(r.feature_id, construction_sources_row.feature_id);
+        }
+    }
+}
+
 TEST(SchemaApi, TrajectoryPlanRoundTrips) {
     TempDir dir;
     sc::trajectory_plan::Attributes a;

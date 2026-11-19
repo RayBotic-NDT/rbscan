@@ -32,6 +32,7 @@ its meaning (here a 4x4 matrix).
 | [`raybotic.volume/1`](#rayboticvolume1) | `volumes` | `slices` (segmented) | a 3-D volume |
 | [`raybotic.simulation_scene/1`](#rayboticsimulation_scene1) | `simulations` | `objects`, `vertices`, `triangles`, `registration` (inline) | the objects and settings of an X-ray simulation |
 | [`raybotic.calibration_body/1`](#rayboticcalibration_body1) | `calibration_bodies` | `elements` (inline) | a calibration body of known geometry, and where it sat in a scan |
+| [`raybotic.spatial/1`](#rayboticspatial1) | `spatial` | `points`, `groups`, `memberships`, `features`, `feature_inputs`, `feature_sources`, `constructions`, `construction_sources` (inline) | laser tracker points, groups and features of a viewer |
 | [`raybotic.annotations/1`](#rayboticannotations1) | `annotations` | `markers`, `observations` (inline) | the annotations of a viewer |
 | [`raybotic.ezrt_import/1`](#rayboticezrt_import1) | `imports` | `headers` (inline) | projections imported from EZRT `.raw` files |
 
@@ -690,6 +691,42 @@ source definition; time = when the node was written.
 | `residual` | float64 | | m | distance to that triangulated centre; NaN when unmatched |
 
 ## Viewer and import data
+
+### `raybotic.spatial/1`
+
+Laser tracker work of a viewer's *Spatial* panel: points (measured, recorded
+paths, projected, constructed, reference points), groups of points and
+geometric features (line, plane, circle, coordinate frame) with what they were
+built from. Positions are in the scan's world frame; a **reference node**
+(attribute `reference_frame`) gives them in that reference system instead and
+becomes one reference group when loaded. Ids are unique across points, groups
+and features of one node. Names and notes are string arrays with one entry per
+table row, because series hold no strings. Every row's time = when the node
+was written.
+
+| Attribute | Type | Req. | Units | Meaning |
+|---|---|:-:|---|---|
+| `application` | string | yes | | e.g. `RayBotic Viewer 0.3.5` |
+| `modified` | string | | | ISO 8601 UTC |
+| `name` | string | | | name shown to the user |
+| `reference_frame` | string | | | reference node: the system the positions are given in (e.g. `Zelle1`) |
+| `tracker_pose` | float64[16] | | m | tracker to world, 4x4 row-major rigid transform the measurements were taken with |
+| `point_names`, `point_notes` | string[] | | | one per row of `points` |
+| `group_names` | string[] | | | one per row of `groups` |
+| `feature_names`, `feature_derivations` | string[] | | | one per row of `features` |
+
+Series (all inline):
+
+| Series | Fields |
+|---|---|
+| `points` | `point_id` uint32, `position` float64 `[3]` m, `sigma` float64 m, `origin` uint8 (0 measured, 1 streamed, 2 projected, 3 constructed, 4 reference), `visible` bool |
+| `groups` | `group_id` uint32, `visible` bool, `path` bool (recorded stream), `reference_frame` uint32 (feature_id of the reference system's frame; 0 none) |
+| `memberships` | `point_id`, `group_id` uint32: a point's groups, oldest first |
+| `features` | `feature_id` uint32, `kind` uint8 (0 line, 1 plane, 2 circle, 3 frame), `origin` `[3]` m, `axis`, `u`, `v` `[3]`, `radius` m, `extent` `[4]` m, `fitted` bool, `fit_count` uint32, `fit_rms`, `fit_max_abs`, `fit_form` m, `gap` m, `gap_a`, `gap_b` `[3]` m, `angle` deg, `visible` bool, `reference` bool |
+| `feature_inputs` | `feature_id`, `point_id` uint32: the points a feature was fitted to |
+| `feature_sources` | `feature_id`, `source_id` uint32: the features it was built from |
+| `constructions` | `point_id` uint32, `gap` m, `gap_a`, `gap_b` `[3]` m, `angle` deg: points built from features |
+| `construction_sources` | `point_id`, `feature_id` uint32: the features such a point was built from |
 
 ### `raybotic.annotations/1`
 
