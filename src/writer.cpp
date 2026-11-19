@@ -401,7 +401,7 @@ ScanWriter ScanWriter::open(const fs::path& scan_dir) {
         throw Error(
             std::string("cannot open the scan for writing; close every reader or writer "
                         "of it first: ") +
-            e.what());
+            e.what() + h5::describe_open_handles(detail::utf8(master)));
     }
     if (h5::read_string_attribute(impl->file.get(), "format") != format_name) {
         throw Error(detail::utf8(master) + " is not a " + std::string(format_name) +

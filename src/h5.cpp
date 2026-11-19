@@ -1,6 +1,7 @@
 #include "h5.hpp"
 
 #include <cmath>
+#include <filesystem>
 #include <limits>
 #include <type_traits>
 
@@ -411,6 +412,78 @@ Id open_crashed_file(const std::string& path) {
     check(H5Pset(fapl.get(), "clear_status_flags", &clear), "H5Pset clear_status_flags");
     return Id(
         check_id(H5Fopen(path.c_str(), H5F_ACC_RDWR, fapl.get()), "opening " + path));
+}
+
+std::string describe_open_handles(const std::string& path) {
+    Lock lock(mutex());
+    auto name_of = [](hid_t id, bool file) {
+        const ssize_t n =
+            file ? H5Fget_name(id, nullptr, 0) : H5Iget_name(id, nullptr, 0);
+        if (n <= 0) return std::string();
+        std::string s(static_cast<size_t>(n) + 1, '\0');
+        if (file) {
+            H5Fget_name(id, s.data(), s.size());
+        } else {
+            H5Iget_name(id, s.data(), s.size());
+        }
+        s.resize(static_cast<size_t>(n));
+        return s;
+    };
+    auto to_path = [](const std::string& utf8) {
+        return std::filesystem::path(
+            std::u8string(reinterpret_cast<const char8_t*>(utf8.data()), utf8.size()));
+    };
+    auto same_file = [&](const std::string& a) {
+        std::error_code ec;
+        const bool eq = std::filesystem::equivalent(to_path(a), to_path(path), ec);
+        return ec ? a == path : eq;
+    };
+
+    const ssize_t files = H5Fget_obj_count(H5F_OBJ_ALL, H5F_OBJ_FILE);
+    if (files <= 0) return {};
+    std::vector<hid_t> ids(static_cast<size_t>(files));
+    H5Fget_obj_ids(H5F_OBJ_ALL, H5F_OBJ_FILE, ids.size(), ids.data());
+    std::string out;
+    hid_t any = H5I_INVALID_HID;
+    for (const hid_t f : ids) {
+        if (!same_file(name_of(f, true))) continue;
+        unsigned intent = 0;
+        H5Fget_intent(f, &intent);
+        out += "\n  open handle: " +
+               std::string(intent & H5F_ACC_RDWR ? "read-write" : "read-only");
+        any = f;
+    }
+    if (any == H5I_INVALID_HID) return {};
+
+    // Objects of the file (all handles of one file share them).
+    const unsigned types =
+        H5F_OBJ_GROUP | H5F_OBJ_DATASET | H5F_OBJ_DATATYPE | H5F_OBJ_ATTR;
+    const ssize_t count = H5Fget_obj_count(any, types);
+    if (count > 0) {
+        std::vector<hid_t> objs(static_cast<size_t>(count));
+        H5Fget_obj_ids(any, types, objs.size(), objs.data());
+        for (const hid_t o : objs) {
+            const char* kind = "object";
+            switch (H5Iget_type(o)) {
+                case H5I_GROUP:
+                    kind = "group";
+                    break;
+                case H5I_DATASET:
+                    kind = "dataset";
+                    break;
+                case H5I_DATATYPE:
+                    kind = "datatype";
+                    break;
+                case H5I_ATTR:
+                    kind = "attribute of";
+                    break;
+                default:
+                    break;
+            }
+            out += "\n  open " + std::string(kind) + " " + name_of(o, false);
+        }
+    }
+    return out;
 }
 
 bool exists(hid_t loc, const std::string& path) {

@@ -282,6 +282,10 @@ class Calibration:
     enforce_orthogonal_axes: bool | None = None
     #: Maximum Levenberg-Marquardt iterations per pose
     lm_max_iterations: int | None = None
+    #: Largest shift of the source and of the detector along the beam (initial source to
+    #: detector centre) a solved pose may make, 0 = unlimited. Catches magnification
+    #: outliers of the DLT. [mm]
+    max_axial_shift_mm: float | None = None
     #: Detector image width in pixels. [px]
     image_width: int | None = None
     #: Detector image height in pixels. [px]
@@ -468,6 +472,137 @@ class CalibrationObservations:
 
 
 Calibration.SERIES["observations"] = CalibrationObservations
+
+
+@dataclass
+class CalibrationBody:
+    """raybotic.calibration_body/1 (calibration_bodies).
+
+    A calibration body (phantom) of known geometry: its elements (spheres, cylinders,
+    boxes, ...) in the body frame and, once fitted to a scan, where the body sat in the
+    scan's world frame. Elements whose centre is a point marker (marker = true, e.g.
+    spheres) are what a geometry calibration fits to. 'document' keeps the source
+    definition verbatim so nothing of it is lost. Lengths are metres.
+    """
+
+    SCHEMA: ClassVar[str] = "raybotic.calibration_body/1"
+    CATEGORY: ClassVar[str] = "calibration_bodies"
+    SERIES: ClassVar[dict[str, type]] = {}
+    #: What wrote the node, e.g. RayBotic Viewer 0.3.5
+    application: str
+    #: Name of the body, e.g. grosser_schwarzer_zylinder_rotated
+    name: str
+    #: Format of 'document', e.g. raybotic.calibration_body_elements/1 (JSON list of {type,
+    #: pose, parameter, resolution}, mm)
+    format: str | None = None
+    #: The source definition of the body (JSON), verbatim
+    document: str | None = None
+    #: File the body was imported from (UTF-8)
+    source: str | None = None
+    description: str | None = None
+    #: Material of the marker elements, e.g. steel, ruby
+    material: str | None = None
+    #: Where the nominal geometry comes from, e.g. a CMM certificate number
+    reference: str | None = None
+    #: ISO 8601 UTC
+    modified: str | None = None
+    #: Node path of the ct_acquisition the fit refers to
+    acquisition: str | None = None
+    #: Node path of the calibration (raybotic.calibration/1) that used the body
+    calibration: str | None = None
+    #: Node path of the annotations holding the fitted marker elements as markers
+    annotations: str | None = None
+    #: pose and the elements' world_position are set
+    fitted: bool | None = None
+    #: Frame of the calibrated geometry: 'world' (default) = the scan's world frame, the
+    #: body is placed in it by pose; 'body' = the calibrated acquisition was moved into the
+    #: body frame (its world_frame names this node), world_position then equals the nominal
+    #: centres and pose still records where the body sat in the original world frame
+    geometry_frame: str | None = None
+    #: Body to world, 4x4 row-major rigid transform (x, y, z, 1); translation in m. Missing
+    #: unless fitted. [m]
+    pose: list[float] | None = None
+    #: e.g. ransac_distance_invariants: correspondence-free RANSAC on pairwise marker
+    #: distances, then a least-squares rigid fit
+    fit_method: str | None = None
+    #: Scale of the best similarity fit, triangulated / nominal. Far from 1 means the
+    #: initial geometry had a magnification error; pose itself is rigid
+    fit_scale: float | None = None
+    #: RMS distance between fitted nominal and triangulated marker centres (rigid fit). [m]
+    fit_rms: float | None = None
+    #: Marker elements matched to a triangulated centre
+    fit_inliers: int | None = None
+    #: Attributes the schema does not declare.
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    def to_attributes(self) -> dict[str, Any]:
+        return _to_attributes(self)
+
+    @classmethod
+    def from_attributes(cls, attributes: dict[str, Any]) -> "CalibrationBody":
+        return _from_attributes(cls, attributes)
+
+    @classmethod
+    def read(cls, node) -> "CalibrationBody":
+        """The attributes of a NodeReader."""
+        return _from_attributes(cls, node.attributes)
+
+    def add(self, scan, name: str):
+        """Adds the node `name` to a ScanWriter; returns its NodeWriter."""
+        return scan.add_node(name, self.SCHEMA, self.to_attributes())
+
+
+@dataclass
+class CalibrationBodyElements:
+    """Series 'elements' of raybotic.calibration_body/1 (inline), as columns.
+
+    One row per element of the body, in the order of the source definition; time = when
+    the node was written.
+
+    Every column is a numpy array [count, *sample_shape]; optional columns
+    left None are not written.
+    """
+
+    SCHEMA: ClassVar[str] = "raybotic.calibration_body/1"
+    NAME: ClassVar[str] = "elements"
+    STORAGE: ClassVar[str] = "inline"
+    #: Time stamps, int64 ns since the Unix epoch.
+    time: np.ndarray
+    #: 1-based, row + 1
+    element_id: np.ndarray
+    #: 0 other, 1 sphere, 2 cylinder, 3 box, 4 cone
+    type: np.ndarray
+    #: Element frame in the body frame, row-major; translation in m. A cylinder or cone runs
+    #: along its local z. shape [4, 4]
+    pose: np.ndarray
+    #: sphere: radius, 0, 0; cylinder: radius, height, 0; cone: base radius, height, top
+    #: radius; box: edge lengths x, y, z. [m]. shape [3]
+    dimensions: np.ndarray
+    #: The element centre is a point marker (spheres)
+    marker: np.ndarray
+    #: Centre in the world frame after the fit; NaN unless fitted. [m]. shape [3]
+    world_position: np.ndarray
+    #: Sphere of the calibration node this element was matched to; -1 = none
+    sphere_id: np.ndarray
+    #: Distance from world_position to the triangulated centre it was matched to; NaN when
+    #: unmatched. [m]
+    residual: np.ndarray
+
+    def __len__(self) -> int:
+        return len(self.time)
+
+    def append_to(self, writer) -> None:
+        """Writes every sample to a SeriesWriter or SegmentedSeriesWriter."""
+        _append_columns(self, writer)
+
+    @classmethod
+    def read(cls, node, start: int = 0, count: int | None = None) -> "CalibrationBodyElements":
+        """Samples [start, start + count) of a NodeReader's series (empty
+        columns when the node has none)."""
+        return _read_columns(cls, node, start, count)
+
+
+CalibrationBody.SERIES["elements"] = CalibrationBodyElements
 
 
 @dataclass
@@ -2101,6 +2236,7 @@ XraySource.SERIES["state"] = XraySourceState
 BY_SCHEMA: dict[str, type] = {
     "raybotic.annotations/1": Annotations,
     "raybotic.calibration/1": Calibration,
+    "raybotic.calibration_body/1": CalibrationBody,
     "raybotic.camera/1": Camera,
     "raybotic.ct_acquisition/1": CtAcquisition,
     "raybotic.depth_camera/1": DepthCamera,
@@ -2119,6 +2255,7 @@ BY_SCHEMA: dict[str, type] = {
 __all__ += [
     "Annotations",
     "Calibration",
+    "CalibrationBody",
     "Camera",
     "CtAcquisition",
     "DepthCamera",
@@ -2138,6 +2275,7 @@ __all__ += [
     "CalibrationPoses",
     "CalibrationSpheres",
     "CalibrationObservations",
+    "CalibrationBodyElements",
     "CameraImage",
     "CtAcquisitionScanPoses",
     "CtAcquisitionProjections",

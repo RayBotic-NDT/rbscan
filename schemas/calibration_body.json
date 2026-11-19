@@ -1,0 +1,48 @@
+{
+  "schema": "raybotic.calibration_body",
+  "version": 1,
+  "category": "calibration_bodies",
+  "description": "A calibration body (phantom) of known geometry: its elements (spheres, cylinders, boxes, ...) in the body frame and, once fitted to a scan, where the body sat in the scan's world frame. Elements whose centre is a point marker (marker = true, e.g. spheres) are what a geometry calibration fits to. 'document' keeps the source definition verbatim so nothing of it is lost. Lengths are metres.",
+  "attributes": {
+    "application": { "dtype": "string", "required": true, "description": "What wrote the node, e.g. RayBotic Viewer 0.3.5." },
+    "name": { "dtype": "string", "required": true, "description": "Name of the body, e.g. grosser_schwarzer_zylinder_rotated." },
+    "format": { "dtype": "string", "description": "Format of 'document', e.g. raybotic.calibration_body_elements/1 (JSON list of {type, pose, parameter, resolution}, mm)." },
+    "document": { "dtype": "string", "description": "The source definition of the body (JSON), verbatim." },
+    "source": { "dtype": "string", "description": "File the body was imported from (UTF-8)." },
+    "description": { "dtype": "string" },
+    "material": { "dtype": "string", "description": "Material of the marker elements, e.g. steel, ruby." },
+    "reference": { "dtype": "string", "description": "Where the nominal geometry comes from, e.g. a CMM certificate number." },
+    "modified": { "dtype": "string", "description": "ISO 8601 UTC." },
+    "acquisition": { "dtype": "string", "description": "Node path of the ct_acquisition the fit refers to." },
+    "calibration": { "dtype": "string", "description": "Node path of the calibration (raybotic.calibration/1) that used the body." },
+    "annotations": { "dtype": "string", "description": "Node path of the annotations holding the fitted marker elements as markers." },
+    "fitted": { "dtype": "bool", "description": "pose and the elements' world_position are set." },
+    "geometry_frame": { "dtype": "string", "description": "Frame of the calibrated geometry: 'world' (default) = the scan's world frame, the body is placed in it by pose; 'body' = the calibrated acquisition was moved into the body frame (its world_frame names this node), world_position then equals the nominal centres and pose still records where the body sat in the original world frame." },
+    "pose": {
+      "dtype": "float64",
+      "array": true,
+      "units": "m",
+      "description": "Body to world, 4x4 row-major rigid transform (x, y, z, 1); translation in m. Missing unless fitted."
+    },
+    "fit_method": { "dtype": "string", "description": "e.g. ransac_distance_invariants: correspondence-free RANSAC on pairwise marker distances, then a least-squares rigid fit." },
+    "fit_scale": { "dtype": "float64", "description": "Scale of the best similarity fit, triangulated / nominal. Far from 1 means the initial geometry had a magnification error; pose itself is rigid." },
+    "fit_rms": { "dtype": "float64", "units": "m", "description": "RMS distance between fitted nominal and triangulated marker centres (rigid fit)." },
+    "fit_inliers": { "dtype": "uint32", "description": "Marker elements matched to a triangulated centre." }
+  },
+  "series": {
+    "elements": {
+      "storage": "inline",
+      "description": "One row per element of the body, in the order of the source definition; time = when the node was written.",
+      "fields": {
+        "element_id": { "dtype": "uint32", "description": "1-based, row + 1." },
+        "type": { "dtype": "uint8", "description": "0 other, 1 sphere, 2 cylinder, 3 box, 4 cone." },
+        "pose": { "dtype": "float64", "shape": [4, 4], "description": "Element frame in the body frame, row-major; translation in m. A cylinder or cone runs along its local z." },
+        "dimensions": { "dtype": "float64", "shape": [3], "units": "m", "description": "sphere: radius, 0, 0; cylinder: radius, height, 0; cone: base radius, height, top radius; box: edge lengths x, y, z." },
+        "marker": { "dtype": "bool", "description": "The element centre is a point marker (spheres)." },
+        "world_position": { "dtype": "float64", "shape": [3], "units": "m", "description": "Centre in the world frame after the fit; NaN unless fitted." },
+        "sphere_id": { "dtype": "int32", "description": "Sphere of the calibration node this element was matched to; -1 = none." },
+        "residual": { "dtype": "float64", "units": "m", "description": "Distance from world_position to the triangulated centre it was matched to; NaN when unmatched." }
+      }
+    }
+  }
+}

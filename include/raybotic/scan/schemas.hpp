@@ -537,6 +537,10 @@ struct Attributes {
     std::optional<bool> enforce_orthogonal_axes;
     /// Maximum Levenberg-Marquardt iterations per pose
     std::optional<std::int32_t> lm_max_iterations;
+    /// Largest shift of the source and of the detector along the beam (initial source to
+    /// detector centre) a solved pose may make, 0 = unlimited. Catches magnification
+    /// outliers of the DLT. [mm]
+    std::optional<double> max_axial_shift_mm;
     /// Detector image width in pixels. [px]
     std::optional<std::uint32_t> image_width;
     /// Detector image height in pixels. [px]
@@ -620,6 +624,8 @@ struct Attributes {
             out["enforce_orthogonal_axes"] = detail::to_value(*enforce_orthogonal_axes);
         if (lm_max_iterations)
             out["lm_max_iterations"] = detail::to_value(*lm_max_iterations);
+        if (max_axial_shift_mm)
+            out["max_axial_shift_mm"] = detail::to_value(*max_axial_shift_mm);
         if (image_width) out["image_width"] = detail::to_value(*image_width);
         if (image_height) out["image_height"] = detail::to_value(*image_height);
         if (pixel_pitch_u_um)
@@ -729,6 +735,8 @@ struct Attributes {
             } else if (key == "lm_max_iterations") {
                 a.lm_max_iterations =
                     detail::from_value<std::int32_t>(value, schema_id, key);
+            } else if (key == "max_axial_shift_mm") {
+                a.max_axial_shift_mm = detail::from_value<double>(value, schema_id, key);
             } else if (key == "image_width") {
                 a.image_width = detail::from_value<std::uint32_t>(value, schema_id, key);
             } else if (key == "image_height") {
@@ -1269,6 +1277,301 @@ void append(Writer& writer, const ObservationsColumns& c) {
 }
 
 }  // namespace calibration
+
+/// raybotic.calibration_body/1 (calibration_bodies): A calibration body (phantom) of
+/// known geometry: its elements (spheres, cylinders, boxes, ...) in the body frame and,
+/// once fitted to a scan, where the body sat in the scan's world frame. Elements whose
+/// centre is a point marker (marker = true, e.g. spheres) are what a geometry calibration
+/// fits to. 'document' keeps the source definition verbatim so nothing of it is lost.
+/// Lengths are metres.
+namespace calibration_body {
+
+inline constexpr std::string_view schema_id = "raybotic.calibration_body/1";
+inline constexpr std::string_view category = "calibration_bodies";
+
+/// The node's attributes; optional ones are std::optional.
+struct Attributes {
+    /// What wrote the node, e.g. RayBotic Viewer 0.3.5
+    std::string application;
+    /// Name of the body, e.g. grosser_schwarzer_zylinder_rotated
+    std::string name;
+    /// Format of 'document', e.g. raybotic.calibration_body_elements/1 (JSON list of
+    /// {type, pose, parameter, resolution}, mm)
+    std::optional<std::string> format;
+    /// The source definition of the body (JSON), verbatim
+    std::optional<std::string> document;
+    /// File the body was imported from (UTF-8)
+    std::optional<std::string> source;
+    std::optional<std::string> description;
+    /// Material of the marker elements, e.g. steel, ruby
+    std::optional<std::string> material;
+    /// Where the nominal geometry comes from, e.g. a CMM certificate number
+    std::optional<std::string> reference;
+    /// ISO 8601 UTC
+    std::optional<std::string> modified;
+    /// Node path of the ct_acquisition the fit refers to
+    std::optional<std::string> acquisition;
+    /// Node path of the calibration (raybotic.calibration/1) that used the body
+    std::optional<std::string> calibration;
+    /// Node path of the annotations holding the fitted marker elements as markers
+    std::optional<std::string> annotations;
+    /// pose and the elements' world_position are set
+    std::optional<bool> fitted;
+    /// Frame of the calibrated geometry: 'world' (default) = the scan's world frame, the
+    /// body is placed in it by pose; 'body' = the calibrated acquisition was moved into
+    /// the body frame (its world_frame names this node), world_position then equals the
+    /// nominal centres and pose still records where the body sat in the original world
+    /// frame
+    std::optional<std::string> geometry_frame;
+    /// Body to world, 4x4 row-major rigid transform (x, y, z, 1); translation in m.
+    /// Missing unless fitted. [m]
+    std::optional<std::vector<double>> pose;
+    /// e.g. ransac_distance_invariants: correspondence-free RANSAC on pairwise marker
+    /// distances, then a least-squares rigid fit
+    std::optional<std::string> fit_method;
+    /// Scale of the best similarity fit, triangulated / nominal. Far from 1 means the
+    /// initial geometry had a magnification error; pose itself is rigid
+    std::optional<double> fit_scale;
+    /// RMS distance between fitted nominal and triangulated marker centres (rigid fit).
+    /// [m]
+    std::optional<double> fit_rms;
+    /// Marker elements matched to a triangulated centre
+    std::optional<std::uint32_t> fit_inliers;
+    /// Attributes the schema does not declare (kept on read, written back).
+    scan::Attributes extra;
+
+    [[nodiscard]] scan::Attributes to_attributes() const {
+        scan::Attributes out = extra;
+        out["application"] = detail::to_value(application);
+        out["name"] = detail::to_value(name);
+        if (format) out["format"] = detail::to_value(*format);
+        if (document) out["document"] = detail::to_value(*document);
+        if (source) out["source"] = detail::to_value(*source);
+        if (description) out["description"] = detail::to_value(*description);
+        if (material) out["material"] = detail::to_value(*material);
+        if (reference) out["reference"] = detail::to_value(*reference);
+        if (modified) out["modified"] = detail::to_value(*modified);
+        if (acquisition) out["acquisition"] = detail::to_value(*acquisition);
+        if (calibration) out["calibration"] = detail::to_value(*calibration);
+        if (annotations) out["annotations"] = detail::to_value(*annotations);
+        if (fitted) out["fitted"] = detail::to_value(*fitted);
+        if (geometry_frame) out["geometry_frame"] = detail::to_value(*geometry_frame);
+        if (pose) out["pose"] = detail::to_value(*pose);
+        if (fit_method) out["fit_method"] = detail::to_value(*fit_method);
+        if (fit_scale) out["fit_scale"] = detail::to_value(*fit_scale);
+        if (fit_rms) out["fit_rms"] = detail::to_value(*fit_rms);
+        if (fit_inliers) out["fit_inliers"] = detail::to_value(*fit_inliers);
+        return out;
+    }
+    /// Throws Error for a missing required attribute or a wrong type.
+    [[nodiscard]] static Attributes from_attributes(const scan::Attributes& in) {
+        Attributes a;
+        for (const auto& [key, value] : in) {
+            if (key == "application") {
+                a.application = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "name") {
+                a.name = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "format") {
+                a.format = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "document") {
+                a.document = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "source") {
+                a.source = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "description") {
+                a.description = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "material") {
+                a.material = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "reference") {
+                a.reference = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "modified") {
+                a.modified = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "acquisition") {
+                a.acquisition = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "calibration") {
+                a.calibration = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "annotations") {
+                a.annotations = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "fitted") {
+                a.fitted = detail::from_value<bool>(value, schema_id, key);
+            } else if (key == "geometry_frame") {
+                a.geometry_frame = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "pose") {
+                a.pose = detail::from_value<std::vector<double>>(value, schema_id, key);
+            } else if (key == "fit_method") {
+                a.fit_method = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "fit_scale") {
+                a.fit_scale = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "fit_rms") {
+                a.fit_rms = detail::from_value<double>(value, schema_id, key);
+            } else if (key == "fit_inliers") {
+                a.fit_inliers = detail::from_value<std::uint32_t>(value, schema_id, key);
+            } else {
+                a.extra.emplace(key, value);
+            }
+        }
+        detail::require(in, "application", schema_id);
+        detail::require(in, "name", schema_id);
+        return a;
+    }
+};
+
+/// Adds the node `name` under its category.
+inline NodeWriter add(ScanWriter& scan, std::string_view name, const Attributes& a) {
+    return scan.add_node(name, schema_id, a.to_attributes());
+}
+/// The attributes of a node of this schema (any version-1 node).
+[[nodiscard]] inline Attributes read(const NodeReader& node) {
+    return Attributes::from_attributes(node.attributes());
+}
+
+/// Series 'elements' (inline): One row per element of the body, in the order of the
+/// source definition; time = when the node was written.
+inline constexpr std::string_view elements_series = "elements";
+
+/// One sample of 'elements'. Array fields hold their own dtype and shape;
+/// optional fields left empty are not written (stored as NaN / 0).
+struct ElementsRow {
+    std::int64_t time_ns{0};
+    /// 1-based, row + 1
+    std::uint32_t element_id{};
+    /// 0 other, 1 sphere, 2 cylinder, 3 box, 4 cone
+    std::uint8_t type{};
+    /// Element frame in the body frame, row-major; translation in m. A cylinder or cone
+    /// runs along its local z. shape [4, 4]
+    std::array<double, 16> pose{};
+    /// sphere: radius, 0, 0; cylinder: radius, height, 0; cone: base radius, height, top
+    /// radius; box: edge lengths x, y, z. [m]. shape [3]
+    std::array<double, 3> dimensions{};
+    /// The element centre is a point marker (spheres)
+    bool marker{};
+    /// Centre in the world frame after the fit; NaN unless fitted. [m]. shape [3]
+    std::array<double, 3> world_position{};
+    /// Sphere of the calibration node this element was matched to; -1 = none
+    std::int32_t sphere_id{};
+    /// Distance from world_position to the triangulated centre it was matched to; NaN
+    /// when unmatched. [m]
+    double residual{};
+};
+
+/// Many samples of 'elements' as columns (bool as 0/1 bytes; array fields
+/// one Array [count, sample shape...]). An empty optional column is not written.
+struct ElementsColumns {
+    std::vector<std::int64_t> time_ns;
+    std::vector<std::uint32_t> element_id;
+    std::vector<std::uint8_t> type;
+    std::vector<std::array<double, 16>> pose;
+    std::vector<std::array<double, 3>> dimensions;
+    std::vector<std::uint8_t> marker;
+    std::vector<std::array<double, 3>> world_position;
+    std::vector<std::int32_t> sphere_id;
+    std::vector<double> residual;
+
+    [[nodiscard]] std::size_t size() const { return time_ns.size(); }
+    [[nodiscard]] ElementsRow row(std::size_t i) const {
+        ElementsRow r;
+        r.time_ns = time_ns.at(i);
+        r.element_id = element_id[i];
+        r.type = type[i];
+        r.pose = pose[i];
+        r.dimensions = dimensions[i];
+        r.marker = marker[i] != 0;
+        r.world_position = world_position[i];
+        r.sphere_id = sphere_id[i];
+        r.residual = residual[i];
+        return r;
+    }
+};
+
+/// Appends one sample to a 'elements' writer (SeriesWriter or
+/// SegmentedSeriesWriter).
+template <class Writer>
+void append(Writer& writer, const ElementsRow& r) {
+    std::vector<FieldValue> f;
+    f.push_back({"element_id", scalar(r.element_id)});
+    f.push_back({"type", scalar(r.type)});
+    f.push_back({"pose", view(r.pose.data(), {16})});
+    f.push_back({"dimensions", view(r.dimensions.data(), {3})});
+    f.push_back({"marker", scalar(r.marker)});
+    f.push_back({"world_position", view(r.world_position.data(), {3})});
+    f.push_back({"sphere_id", scalar(r.sphere_id)});
+    f.push_back({"residual", scalar(r.residual)});
+    writer.append(r.time_ns, f);
+}
+
+/// Appends every sample of `c` at once (SeriesWriter::append_many).
+template <class Writer>
+void append(Writer& writer, const ElementsColumns& c) {
+    std::vector<FieldValue> f;
+    f.push_back({"element_id", view(c.element_id)});
+    f.push_back({"type", view(c.type)});
+    f.push_back({"pose", view(reinterpret_cast<const double*>(c.pose.data()),
+                              {c.pose.size() * 16})});
+    f.push_back({"dimensions", view(reinterpret_cast<const double*>(c.dimensions.data()),
+                                    {c.dimensions.size() * 3})});
+    f.push_back(
+        {"marker", ConstArrayView{DType::Bool, {c.marker.size()}, c.marker.data()}});
+    f.push_back(
+        {"world_position", view(reinterpret_cast<const double*>(c.world_position.data()),
+                                {c.world_position.size() * 3})});
+    f.push_back({"sphere_id", view(c.sphere_id)});
+    f.push_back({"residual", view(c.residual)});
+    writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
+}
+
+/// Samples [start, start + count) of 'elements'; empty when the node has
+/// no such series.
+[[nodiscard]] inline ElementsColumns read_elements(const NodeReader& node,
+                                                   std::uint64_t start = 0,
+                                                   std::uint64_t count = all) {
+    ElementsColumns c;
+    if (!node.has_series("elements")) return c;
+    const SeriesReader s = node.series("elements");
+    c.time_ns = s.time(start, count);
+    {
+        Array a = s.read("element_id", start, count);
+        c.element_id = detail::scalars<std::uint32_t>(a);
+    }
+    {
+        Array a = s.read("type", start, count);
+        c.type = detail::scalars<std::uint8_t>(a);
+    }
+    {
+        Array a = s.read("pose", start, count);
+        c.pose = detail::fixed_rows<std::array<double, 16>>(a);
+    }
+    {
+        Array a = s.read("dimensions", start, count);
+        c.dimensions = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("marker", start, count);
+        c.marker = detail::bytes_of_bools(a);
+    }
+    {
+        Array a = s.read("world_position", start, count);
+        c.world_position = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("sphere_id", start, count);
+        c.sphere_id = detail::scalars<std::int32_t>(a);
+    }
+    {
+        Array a = s.read("residual", start, count);
+        c.residual = detail::scalars<double>(a);
+    }
+    return c;
+}
+/// The same as rows.
+[[nodiscard]] inline std::vector<ElementsRow> read_elements_rows(
+    const NodeReader& node, std::uint64_t start = 0, std::uint64_t count = all) {
+    const ElementsColumns c = read_elements(node, start, count);
+    std::vector<ElementsRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
+}
+
+}  // namespace calibration_body
 
 /// raybotic.camera/1 (sensors): Optical camera (mono or colour). frame_id follows the ROS
 /// optical convention: x right, y down, z forward.

@@ -44,6 +44,7 @@
     "interpolate_unsolved_poses": { "dtype": "bool", "description": "Interpolate poses without sufficient correspondences from solved neighbors." },
     "enforce_orthogonal_axes": { "dtype": "bool", "description": "Orthonormalize detector u/v axes on solved poses." },
     "lm_max_iterations": { "dtype": "int32", "description": "Maximum Levenberg-Marquardt iterations per pose." },
+    "max_axial_shift_mm": { "dtype": "float64", "units": "mm", "description": "Largest shift of the source and of the detector along the beam (initial source to detector centre) a solved pose may make, 0 = unlimited. Catches magnification outliers of the DLT." },
 
     "image_width": { "dtype": "uint32", "units": "px", "description": "Detector image width in pixels." },
     "image_height": { "dtype": "uint32", "units": "px", "description": "Detector image height in pixels." },
