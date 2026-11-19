@@ -11,11 +11,19 @@ library release can read every format version with the same major number
 
 ## [Unreleased]
 
-## [0.3.1] - 2026-11-14
+## [0.3.2] - 2026-11-19
+
+Writes and reads format version 1.0. 0.3.1 was never tagged or published; its
+changes ship with this release.
 
 ### Added
+- Schema `raybotic.calibration_body/1` (category `calibration_bodies`): a calibration body of known geometry (spheres, cylinders, boxes, cones in the body frame, source definition verbatim) and its fit to a scan (body-to-world `pose`, per element `world_position`, matched `sphere_id`, `residual`).
 - `raybotic.calibration/1` schema (`schemas/calibration.json`) for storing named calibration results (`calibrations/<name>`) with refined `poses`, 3D `spheres`, and `observations`.
 - Updated generated C++ (`schemas.hpp`) and Python (`schema_api.py`) typed APIs, added `raybotic::scan::schemas::calibration` helper in `schema_helpers.hpp`, and added calibration schema validation in `schema_api_test.cpp`.
+- `raybotic.calibration/1` attribute `max_axial_shift_mm`: the largest shift of source and detector along the beam a solved pose may make.
+
+### Changed
+- `ScanWriter::open` names the handles this process still holds on the master file (read-only / read-write, open groups, datasets and attributes) when the file cannot be opened for writing.
 
 ## [0.3.0] - 2026-11-03
 
