@@ -11,6 +11,10 @@ library release can read every format version with the same major number
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-11-19
+
+Writes and reads format version 1.0.
+
 ### Added
 - Schema `raybotic.spatial/1` (category `spatial`): laser tracker points, groups of points and features (line, plane, circle, frame) of a viewer's Spatial panel, with fit statistics, what each feature and constructed point was built from, the tracker pose, and reference nodes (`reference_frame`) holding points in a reference system.
 
