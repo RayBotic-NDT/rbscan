@@ -376,12 +376,22 @@ DType dtype_of(hid_t type) {
     throw Error("unsupported HDF5 datatype");
 }
 
-Id create_file(const std::string& path, bool overwrite, bool /*swmr_capable*/) {
+Id create_file(const std::string& path, bool overwrite, bool swmr_capable) {
     Lock lock(mutex());
     Id fapl(check_id(H5Pcreate(H5P_FILE_ACCESS), "H5Pcreate"));
     // 1.10 format: needed for SWMR and virtual datasets, readable by HDF5 >= 1.10.
     check(H5Pset_libver_bounds(fapl.get(), H5F_LIBVER_V110, H5F_LIBVER_V110),
           "H5Pset_libver_bounds");
+#ifdef _WIN32
+    if (swmr_capable) {
+        // Match open_file(..., swmr_read=true) so SWMR readers on Windows do not
+        // acquire mandatory LockFileEx shared locks that block cross-process writes.
+        // Superblock status_flags still guard against premature opens.
+        check(H5Pset_file_locking(fapl.get(), false, true), "H5Pset_file_locking");
+    }
+#else
+    (void)swmr_capable;
+#endif
     Id fcpl(check_id(H5Pcreate(H5P_FILE_CREATE), "H5Pcreate"));
     check(H5Pset_link_creation_order(fcpl.get(),
                                      H5P_CRT_ORDER_TRACKED | H5P_CRT_ORDER_INDEXED),
@@ -398,7 +408,15 @@ Id open_file(const std::string& path, unsigned flags, bool swmr_read) {
         check(H5Pset_libver_bounds(fapl.get(), H5F_LIBVER_V110, H5F_LIBVER_V110),
               "H5Pset_libver_bounds");
     }
-    if (swmr_read) flags |= H5F_ACC_SWMR_READ;
+    if (swmr_read) {
+        flags |= H5F_ACC_SWMR_READ;
+#ifdef _WIN32
+        // HDF5's Windows flock maps LOCK_SH to a mandatory LockFileEx over the
+        // whole file, which blocks concurrent writes from a SWMR writer in
+        // another process with EACCES. Superblock status_flags are still checked.
+        check(H5Pset_file_locking(fapl.get(), false, true), "H5Pset_file_locking");
+#endif
+    }
     return Id(check_id(H5Fopen(path.c_str(), flags, fapl.get()), "opening " + path));
 }
 

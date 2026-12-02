@@ -492,6 +492,45 @@ TEST(SchemaApi, CtAcquisitionRoundTrips) {
         projections_cols.flags.push_back(projections_row.flags);
     }
     sc::ct_acquisition::append(projections_w, projections_cols);
+    sc::ct_acquisition::LiveProjectionsRow live_projections_row;
+    live_projections_row.time_ns = 42;
+    live_projections_row.image_index = std::uint64_t{2};
+    live_projections_row.scan_pose_index = std::uint64_t{3};
+    live_projections_row.source_position = std::array<double, 3>{2.25, 3.25, 4.25};
+    live_projections_row.detector_position = std::array<double, 3>{3.25, 4.25, 5.25};
+    live_projections_row.detector_u = std::array<double, 3>{4.25, 5.25, 6.25};
+    live_projections_row.detector_v = std::array<double, 3>{5.25, 6.25, 7.25};
+    live_projections_row.pixel_size = std::array<double, 2>{6.25, 7.25};
+    live_projections_row.projection_matrix = std::array<double, 12>{
+        7.25, 8.25, 9.25, 10.25, 11.25, 12.25, 13.25, 14.25, 15.25, 16.25, 17.25, 18.25};
+    live_projections_row.voltage_kv = 8.25;
+    live_projections_row.current_ua = 9.25;
+    live_projections_row.integration_time_ms = 10.25;
+    live_projections_row.flags = std::uint32_t{13};
+    auto live_projections_w = written.segmented_series("live_projections", {});
+    sc::ct_acquisition::append(live_projections_w, live_projections_row);
+    sc::ct_acquisition::LiveProjectionsColumns live_projections_cols;
+    for (int k = 0; k < 2; ++k) {
+        live_projections_cols.time_ns.push_back(43 + k);
+        live_projections_cols.image_index.push_back(live_projections_row.image_index);
+        live_projections_cols.scan_pose_index.push_back(
+            (*live_projections_row.scan_pose_index));
+        live_projections_cols.source_position.push_back(
+            live_projections_row.source_position);
+        live_projections_cols.detector_position.push_back(
+            live_projections_row.detector_position);
+        live_projections_cols.detector_u.push_back(live_projections_row.detector_u);
+        live_projections_cols.detector_v.push_back(live_projections_row.detector_v);
+        live_projections_cols.pixel_size.push_back(live_projections_row.pixel_size);
+        live_projections_cols.projection_matrix.push_back(
+            (*live_projections_row.projection_matrix));
+        live_projections_cols.voltage_kv.push_back(live_projections_row.voltage_kv);
+        live_projections_cols.current_ua.push_back(live_projections_row.current_ua);
+        live_projections_cols.integration_time_ms.push_back(
+            (*live_projections_row.integration_time_ms));
+        live_projections_cols.flags.push_back(live_projections_row.flags);
+    }
+    sc::ct_acquisition::append(live_projections_w, live_projections_cols);
     scan.finalize();  // closes the master; the reader opens it below
     const auto reader = rs::ScanReader::open(dir.path());
     const auto node = reader.node("acquisitions/n0");
@@ -528,6 +567,29 @@ TEST(SchemaApi, CtAcquisitionRoundTrips) {
             ASSERT_TRUE(r.integration_time_ms.has_value());
             EXPECT_EQ((*r.integration_time_ms), (*projections_row.integration_time_ms));
             EXPECT_EQ(r.flags, projections_row.flags);
+        }
+    }
+    {
+        const auto rows = sc::ct_acquisition::read_live_projections_rows(node);
+        ASSERT_EQ(rows.size(), 3u);
+        EXPECT_EQ(rows[2].time_ns, 44);
+        for (const auto& r : rows) {
+            EXPECT_EQ(r.image_index, live_projections_row.image_index);
+            ASSERT_TRUE(r.scan_pose_index.has_value());
+            EXPECT_EQ((*r.scan_pose_index), (*live_projections_row.scan_pose_index));
+            EXPECT_EQ(r.source_position, live_projections_row.source_position);
+            EXPECT_EQ(r.detector_position, live_projections_row.detector_position);
+            EXPECT_EQ(r.detector_u, live_projections_row.detector_u);
+            EXPECT_EQ(r.detector_v, live_projections_row.detector_v);
+            EXPECT_EQ(r.pixel_size, live_projections_row.pixel_size);
+            ASSERT_TRUE(r.projection_matrix.has_value());
+            EXPECT_EQ((*r.projection_matrix), (*live_projections_row.projection_matrix));
+            EXPECT_EQ(r.voltage_kv, live_projections_row.voltage_kv);
+            EXPECT_EQ(r.current_ua, live_projections_row.current_ua);
+            ASSERT_TRUE(r.integration_time_ms.has_value());
+            EXPECT_EQ((*r.integration_time_ms),
+                      (*live_projections_row.integration_time_ms));
+            EXPECT_EQ(r.flags, live_projections_row.flags);
         }
     }
 }

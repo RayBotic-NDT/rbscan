@@ -388,24 +388,27 @@ struct SegmentSeries final : SeriesReader::Impl {
         return s.datasets.empty() ? 0 : n;
     }
 
+    static void refresh_segment(Segment& s) {
+        for (auto& d : s.datasets) H5Drefresh(d.get());
+        H5Eclear2(H5E_DEFAULT);
+        s.samples = samples_of(s);
+    }
+
     void refresh() override {
         // Segment lock first, then HDF5's: read() takes them in the same order.
         std::unique_lock gate(refresh_gate);
         std::unique_lock segments_lock(segments_mutex);
         gate.unlock();
         h5::Lock lock(h5::mutex());
-        if (!segments.empty()) {
-            auto& last = segments.back();
-            for (auto& d : last.datasets) H5Drefresh(d.get());
-            H5Eclear2(H5E_DEFAULT);
-            last.samples = samples_of(last);
-        }
+        if (!segments.empty()) refresh_segment(segments.back());
         const auto files = detail::list_segments(dir);
         for (std::size_t i = segments.size(); i < files.size(); ++i) {
             Segment s;
             s.path = files[i];
+            std::vector<FieldInfo> discovered;
             try {
                 s.file = h5::open_file(detail::utf8(s.path), H5F_ACC_RDONLY, true);
+                const std::vector<FieldInfo>* active_fields = &fields;
                 if (fields.empty()) {
                     // First segment: take the fields from the file.
                     const auto names = h5::children(s.file.get());
@@ -418,17 +421,23 @@ struct SegmentSeries final : SeriesReader::Impl {
                     }
                     for (const auto& name : order) {
                         h5::Id d = h5::open_dataset(s.file.get(), name);
-                        fields.push_back(describe(d.get(), name, spec.field(name)));
-                        if (name == detail::time_field) fields.back().units = "ns";
+                        discovered.push_back(describe(d.get(), name, spec.field(name)));
+                        if (name == detail::time_field) discovered.back().units = "ns";
                     }
+                    active_fields = &discovered;
                 }
-                for (const auto& f : fields) {
+                for (const auto& f : *active_fields) {
                     s.datasets.push_back(h5::open_dataset(s.file.get(), f.name));
                     s.direct.push_back(inspect_chunks(s.datasets.back().get(), f));
                 }
             } catch (const Error&) {
                 break;  // being created right now; picked up by the next refresh
             }
+            if (!discovered.empty()) fields = std::move(discovered);
+            // Opening segment i in SWMR mode proves segment i-1 is already closed
+            // by the writer; refresh segment i-1 once more so its final samples
+            // are never skipped during a segment rollover.
+            if (!segments.empty()) refresh_segment(segments.back());
             s.first =
                 segments.empty() ? 0 : segments.back().first + segments.back().samples;
             s.samples = samples_of(s);
@@ -481,6 +490,9 @@ SeriesReader SeriesReader::open_segments(const fs::path& scan_dir,
     s->spec = parse_schema(json).get_series(series);
     s->dir = dir;
     s->refresh();
+    if (s->segments.empty()) {
+        throw Error("segments in " + detail::utf8(dir) + " are not ready yet");
+    }
     return SeriesReader(s);
 }
 
@@ -663,6 +675,15 @@ ScanReader ScanReader::open(const fs::path& path) {
                     " is being written by another process, or its writer crashed "
                     "(then run 'rbscan rebuild')\n" +
                     e.what());
+    }
+    {
+        h5::Lock lock(h5::mutex());
+        unsigned intent = 0;
+        if (H5Fget_intent(impl->file.get(), &intent) >= 0 &&
+            (intent & H5F_ACC_RDWR) != 0) {
+            impl->file.reset();
+            throw Error(detail::utf8(master) + " is already open for writing");
+        }
     }
     const auto format = h5::read_string_attribute(impl->file.get(), "format");
     if (format != format_name) {

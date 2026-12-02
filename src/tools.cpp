@@ -640,10 +640,17 @@ class Validator {
             if (std::string(key) == "detector" && ref.has_series("image"))
                 images = ref.series("image");
         }
-        if (!options_.check_values || !node.has_series("projections")) return;
-        const SeriesReader p = node.series("projections");
+        if (!options_.check_values) return;
+        check_projection_series(node, "projections", images);
+        check_projection_series(node, "live_projections", images);
+    }
+
+    void check_projection_series(const NodeReader& node, const std::string& series_name,
+                                 const std::optional<SeriesReader>& images) {
+        if (!node.has_series(series_name)) return;
+        const SeriesReader p = node.series(series_name);
         if (p.size() == 0) return;
-        const std::string where = node.path() + "/projections";
+        const std::string where = node.path() + "/" + series_name;
 
         const auto index = doubles(p, "image_index");
         const auto ptime = p.time();

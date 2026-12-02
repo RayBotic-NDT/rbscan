@@ -130,3 +130,60 @@ def test_cli(tmp_path):
     out = run_cli("validate", tmp_path)
     assert out.returncode == 1 and "out of sequence" in out.stdout
     assert run_cli("schemas").stdout.count("raybotic.") == 19
+
+
+def test_live_projections_vds_and_resolve_geometry(tmp_path):
+    import h5py
+    import hdf5plugin  # noqa: F401 - registers bitshuffle filter for h5py VDS reads
+
+    with rbscan.ScanWriter.create(tmp_path) as scan:
+        scan.add_node("source_0", "raybotic.xray_source", frame_id="scan_source", simulated=True,
+                      voltage_min_kv=20.0, voltage_max_kv=225.0, current_max_ua=1000.0,
+                      power_max_w=320.0)
+        det = scan.add_node("detector_0", "raybotic.xray_detector", frame_id="scan_detector",
+                            simulated=True, sensor_width=W, sensor_height=H,
+                            pixel_pitch_u_um=150.0, pixel_pitch_v_um=150.0)
+        acq = scan.add_node("ct_0", "raybotic.ct_acquisition", type="ct_scan",
+                            source="sensors/source_0", detector="sensors/detector_0",
+                            world_frame="world")
+        frames = {c: scan.add_node(c, "raybotic.transform", parent="world", child=c,
+                                   static=False).series("pose")
+                  for c in ("scan_source", "scan_detector")}
+        images = det.segmented_series("image", dims={"height": H, "width": W},
+                                      segment_size=4, flush_every=1)
+        live = acq.segmented_series("live_projections", segment_size=4, flush_every=1)
+        for i in range(10):
+            a = 2 * math.pi * i / 10
+            t = 1000 * i
+            src_pos = [FOD * math.cos(a), FOD * math.sin(a), 0.0]
+            det_pos = [-(FDD - FOD) * math.cos(a), -(FDD - FOD) * math.sin(a), 0.0]
+            frames["scan_source"].append(t, translation=src_pos, rotation=frame_rotation(a + math.pi))
+            frames["scan_detector"].append(t, translation=det_pos, rotation=frame_rotation(a))
+            images.append(t, image=np.full((H, W), i, np.uint16))
+            live.append(t, image_index=np.uint64(i), source_position=src_pos,
+                        detector_position=det_pos, detector_u=[-math.sin(a), math.cos(a), 0.0],
+                        detector_v=[0.0, 0.0, -1.0], pixel_size=[150e-6, 150e-6],
+                        voltage_kv=120.0 + i, current_ua=50.0, flags=np.uint32(0))
+
+    # Verify virtual datasets in the master HDF5 file directly via h5py.
+    with h5py.File(tmp_path / rbscan.MASTER_FILE_NAME, "r") as f:
+        grp = f["acquisitions/ct_0/live_projections"]
+        assert grp.attrs["storage"] == "segmented"
+        assert grp.attrs["segment_count"] == 3
+        for field in ("time", "image_index", "source_position", "detector_position",
+                      "detector_u", "detector_v", "pixel_size", "voltage_kv", "current_ua",
+                      "flags"):
+            assert grp[field].is_virtual, field
+        assert grp["image_index"][:].tolist() == list(range(10))
+        np.testing.assert_allclose(grp["voltage_kv"][:], 120.0 + np.arange(10))
+
+    # resolve-geometry writes projections without disturbing live_projections.
+    r = rbscan.resolve_geometry(tmp_path, acquisition="ct_0")
+    assert r["projections"] == 10
+    reader = rbscan.ScanReader(tmp_path)
+    assert reader["acquisitions/ct_0"]["live_projections"].read("voltage_kv").tolist() == [
+        120.0 + i for i in range(10)
+    ]
+    assert len(reader["acquisitions/ct_0"]["projections"]) == 10
+    report = rbscan.validate(tmp_path)
+    assert report["ok"], report

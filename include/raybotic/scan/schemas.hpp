@@ -306,14 +306,12 @@ void append(Writer& writer, const MarkersColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'markers'; empty when the node has
-/// no such series.
-[[nodiscard]] inline MarkersColumns read_markers(const NodeReader& node,
+/// Samples [start, start + count) of a 'markers' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline MarkersColumns read_markers(const SeriesReader& s,
                                                  std::uint64_t start = 0,
                                                  std::uint64_t count = all) {
     MarkersColumns c;
-    if (!node.has_series("markers")) return c;
-    const SeriesReader s = node.series("markers");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("region_id", start, count);
@@ -340,6 +338,23 @@ void append(Writer& writer, const MarkersColumns& c) {
         c.observations = detail::scalars<std::uint32_t>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'markers'; empty when the node has
+/// no such series.
+[[nodiscard]] inline MarkersColumns read_markers(const NodeReader& node,
+                                                 std::uint64_t start = 0,
+                                                 std::uint64_t count = all) {
+    if (!node.has_series("markers")) return {};
+    return read_markers(node.series("markers"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<MarkersRow> read_markers_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const MarkersColumns c = read_markers(s, start, count);
+    std::vector<MarkersRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<MarkersRow> read_markers_rows(
@@ -414,14 +429,12 @@ void append(Writer& writer, const ObservationsColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'observations'; empty when the node has
-/// no such series.
-[[nodiscard]] inline ObservationsColumns read_observations(const NodeReader& node,
+/// Samples [start, start + count) of a 'observations' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline ObservationsColumns read_observations(const SeriesReader& s,
                                                            std::uint64_t start = 0,
                                                            std::uint64_t count = all) {
     ObservationsColumns c;
-    if (!node.has_series("observations")) return c;
-    const SeriesReader s = node.series("observations");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("marker_id", start, count);
@@ -440,6 +453,23 @@ void append(Writer& writer, const ObservationsColumns& c) {
         c.pixel = detail::fixed_rows<std::array<double, 2>>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'observations'; empty when the node has
+/// no such series.
+[[nodiscard]] inline ObservationsColumns read_observations(const NodeReader& node,
+                                                           std::uint64_t start = 0,
+                                                           std::uint64_t count = all) {
+    if (!node.has_series("observations")) return {};
+    return read_observations(node.series("observations"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<ObservationsRow> read_observations_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const ObservationsColumns c = read_observations(s, start, count);
+    std::vector<ObservationsRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<ObservationsRow> read_observations_rows(
@@ -956,14 +986,12 @@ void append(Writer& writer, const PosesColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'poses'; empty when the node has
-/// no such series.
-[[nodiscard]] inline PosesColumns read_poses(const NodeReader& node,
+/// Samples [start, start + count) of a 'poses' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline PosesColumns read_poses(const SeriesReader& s,
                                              std::uint64_t start = 0,
                                              std::uint64_t count = all) {
     PosesColumns c;
-    if (!node.has_series("poses")) return c;
-    const SeriesReader s = node.series("poses");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("projection", start, count);
@@ -1051,6 +1079,24 @@ void append(Writer& writer, const PosesColumns& c) {
     }
     return c;
 }
+/// Samples [start, start + count) of 'poses'; empty when the node has
+/// no such series.
+[[nodiscard]] inline PosesColumns read_poses(const NodeReader& node,
+                                             std::uint64_t start = 0,
+                                             std::uint64_t count = all) {
+    if (!node.has_series("poses")) return {};
+    return read_poses(node.series("poses"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<PosesRow> read_poses_rows(const SeriesReader& s,
+                                                           std::uint64_t start = 0,
+                                                           std::uint64_t count = all) {
+    const PosesColumns c = read_poses(s, start, count);
+    std::vector<PosesRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
+}
 /// The same as rows.
 [[nodiscard]] inline std::vector<PosesRow> read_poses_rows(const NodeReader& node,
                                                            std::uint64_t start = 0,
@@ -1128,14 +1174,12 @@ void append(Writer& writer, const SpheresColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'spheres'; empty when the node has
-/// no such series.
-[[nodiscard]] inline SpheresColumns read_spheres(const NodeReader& node,
+/// Samples [start, start + count) of a 'spheres' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline SpheresColumns read_spheres(const SeriesReader& s,
                                                  std::uint64_t start = 0,
                                                  std::uint64_t count = all) {
     SpheresColumns c;
-    if (!node.has_series("spheres")) return c;
-    const SeriesReader s = node.series("spheres");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("sphere_id", start, count);
@@ -1158,6 +1202,23 @@ void append(Writer& writer, const SpheresColumns& c) {
         c.mean_reprojection_px = detail::scalars<double>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'spheres'; empty when the node has
+/// no such series.
+[[nodiscard]] inline SpheresColumns read_spheres(const NodeReader& node,
+                                                 std::uint64_t start = 0,
+                                                 std::uint64_t count = all) {
+    if (!node.has_series("spheres")) return {};
+    return read_spheres(node.series("spheres"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<SpheresRow> read_spheres_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const SpheresColumns c = read_spheres(s, start, count);
+    std::vector<SpheresRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<SpheresRow> read_spheres_rows(
@@ -1235,14 +1296,12 @@ void append(Writer& writer, const ObservationsColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'observations'; empty when the node has
-/// no such series.
-[[nodiscard]] inline ObservationsColumns read_observations(const NodeReader& node,
+/// Samples [start, start + count) of a 'observations' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline ObservationsColumns read_observations(const SeriesReader& s,
                                                            std::uint64_t start = 0,
                                                            std::uint64_t count = all) {
     ObservationsColumns c;
-    if (!node.has_series("observations")) return c;
-    const SeriesReader s = node.series("observations");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("sphere_id", start, count);
@@ -1265,6 +1324,23 @@ void append(Writer& writer, const ObservationsColumns& c) {
         c.confidence = detail::scalars<double>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'observations'; empty when the node has
+/// no such series.
+[[nodiscard]] inline ObservationsColumns read_observations(const NodeReader& node,
+                                                           std::uint64_t start = 0,
+                                                           std::uint64_t count = all) {
+    if (!node.has_series("observations")) return {};
+    return read_observations(node.series("observations"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<ObservationsRow> read_observations_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const ObservationsColumns c = read_observations(s, start, count);
+    std::vector<ObservationsRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<ObservationsRow> read_observations_rows(
@@ -1518,14 +1594,12 @@ void append(Writer& writer, const ElementsColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'elements'; empty when the node has
-/// no such series.
-[[nodiscard]] inline ElementsColumns read_elements(const NodeReader& node,
+/// Samples [start, start + count) of a 'elements' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline ElementsColumns read_elements(const SeriesReader& s,
                                                    std::uint64_t start = 0,
                                                    std::uint64_t count = all) {
     ElementsColumns c;
-    if (!node.has_series("elements")) return c;
-    const SeriesReader s = node.series("elements");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("element_id", start, count);
@@ -1560,6 +1634,23 @@ void append(Writer& writer, const ElementsColumns& c) {
         c.residual = detail::scalars<double>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'elements'; empty when the node has
+/// no such series.
+[[nodiscard]] inline ElementsColumns read_elements(const NodeReader& node,
+                                                   std::uint64_t start = 0,
+                                                   std::uint64_t count = all) {
+    if (!node.has_series("elements")) return {};
+    return read_elements(node.series("elements"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<ElementsRow> read_elements_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const ElementsColumns c = read_elements(s, start, count);
+    std::vector<ElementsRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<ElementsRow> read_elements_rows(
@@ -1723,20 +1814,36 @@ void append(Writer& writer, const ImageColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'image'; empty when the node has
-/// no such series.
-[[nodiscard]] inline ImageColumns read_image(const NodeReader& node,
+/// Samples [start, start + count) of a 'image' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline ImageColumns read_image(const SeriesReader& s,
                                              std::uint64_t start = 0,
                                              std::uint64_t count = all) {
     ImageColumns c;
-    if (!node.has_series("image")) return c;
-    const SeriesReader s = node.series("image");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("image", start, count);
         c.image = std::move(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'image'; empty when the node has
+/// no such series.
+[[nodiscard]] inline ImageColumns read_image(const NodeReader& node,
+                                             std::uint64_t start = 0,
+                                             std::uint64_t count = all) {
+    if (!node.has_series("image")) return {};
+    return read_image(node.series("image"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<ImageRow> read_image_rows(const SeriesReader& s,
+                                                           std::uint64_t start = 0,
+                                                           std::uint64_t count = all) {
+    const ImageColumns c = read_image(s, start, count);
+    std::vector<ImageRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<ImageRow> read_image_rows(const NodeReader& node,
@@ -1880,14 +1987,12 @@ void append(Writer& writer, const ScanPosesColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'scan_poses'; empty when the node has
-/// no such series.
-[[nodiscard]] inline ScanPosesColumns read_scan_poses(const NodeReader& node,
+/// Samples [start, start + count) of a 'scan_poses' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline ScanPosesColumns read_scan_poses(const SeriesReader& s,
                                                       std::uint64_t start = 0,
                                                       std::uint64_t count = all) {
     ScanPosesColumns c;
-    if (!node.has_series("scan_poses")) return c;
-    const SeriesReader s = node.series("scan_poses");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("roi", start, count);
@@ -1902,6 +2007,23 @@ void append(Writer& writer, const ScanPosesColumns& c) {
         c.detector = detail::fixed_rows<std::array<double, 7>>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'scan_poses'; empty when the node has
+/// no such series.
+[[nodiscard]] inline ScanPosesColumns read_scan_poses(const NodeReader& node,
+                                                      std::uint64_t start = 0,
+                                                      std::uint64_t count = all) {
+    if (!node.has_series("scan_poses")) return {};
+    return read_scan_poses(node.series("scan_poses"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<ScanPosesRow> read_scan_poses_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const ScanPosesColumns c = read_scan_poses(s, start, count);
+    std::vector<ScanPosesRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<ScanPosesRow> read_scan_poses_rows(
@@ -2038,14 +2160,12 @@ void append(Writer& writer, const ProjectionsColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'projections'; empty when the node has
-/// no such series.
-[[nodiscard]] inline ProjectionsColumns read_projections(const NodeReader& node,
+/// Samples [start, start + count) of a 'projections' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline ProjectionsColumns read_projections(const SeriesReader& s,
                                                          std::uint64_t start = 0,
                                                          std::uint64_t count = all) {
     ProjectionsColumns c;
-    if (!node.has_series("projections")) return c;
-    const SeriesReader s = node.series("projections");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("image_index", start, count);
@@ -2097,11 +2217,236 @@ void append(Writer& writer, const ProjectionsColumns& c) {
     }
     return c;
 }
+/// Samples [start, start + count) of 'projections'; empty when the node has
+/// no such series.
+[[nodiscard]] inline ProjectionsColumns read_projections(const NodeReader& node,
+                                                         std::uint64_t start = 0,
+                                                         std::uint64_t count = all) {
+    if (!node.has_series("projections")) return {};
+    return read_projections(node.series("projections"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<ProjectionsRow> read_projections_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const ProjectionsColumns c = read_projections(s, start, count);
+    std::vector<ProjectionsRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
+}
 /// The same as rows.
 [[nodiscard]] inline std::vector<ProjectionsRow> read_projections_rows(
     const NodeReader& node, std::uint64_t start = 0, std::uint64_t count = all) {
     const ProjectionsColumns c = read_projections(node, start, count);
     std::vector<ProjectionsRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
+}
+
+/// Series 'live_projections' (segmented): Live projection geometry written during
+/// recording for concurrent SWMR reading; one row per projection, time = exposure time.
+inline constexpr std::string_view live_projections_series = "live_projections";
+
+/// One sample of 'live_projections'. Array fields hold their own dtype and shape;
+/// optional fields left empty are not written (stored as NaN / 0).
+struct LiveProjectionsRow {
+    std::int64_t time_ns{0};
+    /// Sample index in the detector's image series
+    std::uint64_t image_index{};
+    /// Row in scan_poses
+    std::optional<std::uint64_t> scan_pose_index;
+    /// Focal spot. [m]. shape [3]
+    std::array<double, 3> source_position{};
+    /// Centre of the image (between pixels width/2-0.5 and height/2-0.5). [m]. shape [3]
+    std::array<double, 3> detector_position{};
+    /// Unit vector along increasing column index. shape [3]
+    std::array<double, 3> detector_u{};
+    /// Unit vector along increasing row index. shape [3]
+    std::array<double, 3> detector_v{};
+    /// Binned pixel size u, v. [m]. shape [2]
+    std::array<double, 2> pixel_size{};
+    /// World point (m) to pixel (column, row). shape [3, 4]
+    std::optional<std::array<double, 12>> projection_matrix;
+    /// [kV]
+    double voltage_kv{};
+    /// [uA]
+    double current_ua{};
+    /// [ms]
+    std::optional<double> integration_time_ms;
+    /// Bit 0 invalid, bit 1 geometry interpolated, bit 2 robot unreachable, bit 3
+    /// emission unstable
+    std::uint32_t flags{};
+};
+
+/// Many samples of 'live_projections' as columns (bool as 0/1 bytes; array fields
+/// one Array [count, sample shape...]). An empty optional column is not written.
+struct LiveProjectionsColumns {
+    std::vector<std::int64_t> time_ns;
+    std::vector<std::uint64_t> image_index;
+    std::vector<std::uint64_t> scan_pose_index;
+    std::vector<std::array<double, 3>> source_position;
+    std::vector<std::array<double, 3>> detector_position;
+    std::vector<std::array<double, 3>> detector_u;
+    std::vector<std::array<double, 3>> detector_v;
+    std::vector<std::array<double, 2>> pixel_size;
+    std::vector<std::array<double, 12>> projection_matrix;
+    std::vector<double> voltage_kv;
+    std::vector<double> current_ua;
+    std::vector<double> integration_time_ms;
+    std::vector<std::uint32_t> flags;
+
+    [[nodiscard]] std::size_t size() const { return time_ns.size(); }
+    [[nodiscard]] LiveProjectionsRow row(std::size_t i) const {
+        LiveProjectionsRow r;
+        r.time_ns = time_ns.at(i);
+        r.image_index = image_index[i];
+        if (i < scan_pose_index.size()) r.scan_pose_index = scan_pose_index[i];
+        r.source_position = source_position[i];
+        r.detector_position = detector_position[i];
+        r.detector_u = detector_u[i];
+        r.detector_v = detector_v[i];
+        r.pixel_size = pixel_size[i];
+        if (i < projection_matrix.size()) r.projection_matrix = projection_matrix[i];
+        r.voltage_kv = voltage_kv[i];
+        r.current_ua = current_ua[i];
+        if (i < integration_time_ms.size())
+            r.integration_time_ms = integration_time_ms[i];
+        r.flags = flags[i];
+        return r;
+    }
+};
+
+/// Appends one sample to a 'live_projections' writer (SeriesWriter or
+/// SegmentedSeriesWriter).
+template <class Writer>
+void append(Writer& writer, const LiveProjectionsRow& r) {
+    std::vector<FieldValue> f;
+    f.push_back({"image_index", scalar(r.image_index)});
+    if (r.scan_pose_index) f.push_back({"scan_pose_index", scalar((*r.scan_pose_index))});
+    f.push_back({"source_position", view(r.source_position.data(), {3})});
+    f.push_back({"detector_position", view(r.detector_position.data(), {3})});
+    f.push_back({"detector_u", view(r.detector_u.data(), {3})});
+    f.push_back({"detector_v", view(r.detector_v.data(), {3})});
+    f.push_back({"pixel_size", view(r.pixel_size.data(), {2})});
+    if (r.projection_matrix)
+        f.push_back({"projection_matrix", view((*r.projection_matrix).data(), {12})});
+    f.push_back({"voltage_kv", scalar(r.voltage_kv)});
+    f.push_back({"current_ua", scalar(r.current_ua)});
+    if (r.integration_time_ms)
+        f.push_back({"integration_time_ms", scalar((*r.integration_time_ms))});
+    f.push_back({"flags", scalar(r.flags)});
+    writer.append(r.time_ns, f);
+}
+
+/// Appends every sample of `c` at once (SeriesWriter::append_many).
+template <class Writer>
+void append(Writer& writer, const LiveProjectionsColumns& c) {
+    std::vector<FieldValue> f;
+    f.push_back({"image_index", view(c.image_index)});
+    if (!c.scan_pose_index.empty())
+        f.push_back({"scan_pose_index", view(c.scan_pose_index)});
+    f.push_back({"source_position",
+                 view(reinterpret_cast<const double*>(c.source_position.data()),
+                      {c.source_position.size() * 3})});
+    f.push_back({"detector_position",
+                 view(reinterpret_cast<const double*>(c.detector_position.data()),
+                      {c.detector_position.size() * 3})});
+    f.push_back({"detector_u", view(reinterpret_cast<const double*>(c.detector_u.data()),
+                                    {c.detector_u.size() * 3})});
+    f.push_back({"detector_v", view(reinterpret_cast<const double*>(c.detector_v.data()),
+                                    {c.detector_v.size() * 3})});
+    f.push_back({"pixel_size", view(reinterpret_cast<const double*>(c.pixel_size.data()),
+                                    {c.pixel_size.size() * 2})});
+    if (!c.projection_matrix.empty())
+        f.push_back({"projection_matrix",
+                     view(reinterpret_cast<const double*>(c.projection_matrix.data()),
+                          {c.projection_matrix.size() * 12})});
+    f.push_back({"voltage_kv", view(c.voltage_kv)});
+    f.push_back({"current_ua", view(c.current_ua)});
+    if (!c.integration_time_ms.empty())
+        f.push_back({"integration_time_ms", view(c.integration_time_ms)});
+    f.push_back({"flags", view(c.flags)});
+    writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
+}
+
+/// Samples [start, start + count) of a 'live_projections' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline LiveProjectionsColumns read_live_projections(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    LiveProjectionsColumns c;
+    c.time_ns = s.time(start, count);
+    {
+        Array a = s.read("image_index", start, count);
+        c.image_index = detail::scalars<std::uint64_t>(a);
+    }
+    {
+        Array a = s.read("scan_pose_index", start, count);
+        c.scan_pose_index = detail::scalars<std::uint64_t>(a);
+    }
+    {
+        Array a = s.read("source_position", start, count);
+        c.source_position = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("detector_position", start, count);
+        c.detector_position = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("detector_u", start, count);
+        c.detector_u = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("detector_v", start, count);
+        c.detector_v = detail::fixed_rows<std::array<double, 3>>(a);
+    }
+    {
+        Array a = s.read("pixel_size", start, count);
+        c.pixel_size = detail::fixed_rows<std::array<double, 2>>(a);
+    }
+    {
+        Array a = s.read("projection_matrix", start, count);
+        c.projection_matrix = detail::fixed_rows<std::array<double, 12>>(a);
+    }
+    {
+        Array a = s.read("voltage_kv", start, count);
+        c.voltage_kv = detail::scalars<double>(a);
+    }
+    {
+        Array a = s.read("current_ua", start, count);
+        c.current_ua = detail::scalars<double>(a);
+    }
+    {
+        Array a = s.read("integration_time_ms", start, count);
+        c.integration_time_ms = detail::scalars<double>(a);
+    }
+    {
+        Array a = s.read("flags", start, count);
+        c.flags = detail::scalars<std::uint32_t>(a);
+    }
+    return c;
+}
+/// Samples [start, start + count) of 'live_projections'; empty when the node has
+/// no such series.
+[[nodiscard]] inline LiveProjectionsColumns read_live_projections(
+    const NodeReader& node, std::uint64_t start = 0, std::uint64_t count = all) {
+    if (!node.has_series("live_projections")) return {};
+    return read_live_projections(node.series("live_projections"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<LiveProjectionsRow> read_live_projections_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const LiveProjectionsColumns c = read_live_projections(s, start, count);
+    std::vector<LiveProjectionsRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
+}
+/// The same as rows.
+[[nodiscard]] inline std::vector<LiveProjectionsRow> read_live_projections_rows(
+    const NodeReader& node, std::uint64_t start = 0, std::uint64_t count = all) {
+    const LiveProjectionsColumns c = read_live_projections(node, start, count);
+    std::vector<LiveProjectionsRow> rows;
     rows.reserve(c.size());
     for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
     return rows;
@@ -2253,14 +2598,12 @@ void append(Writer& writer, const DepthColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'depth'; empty when the node has
-/// no such series.
-[[nodiscard]] inline DepthColumns read_depth(const NodeReader& node,
+/// Samples [start, start + count) of a 'depth' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline DepthColumns read_depth(const SeriesReader& s,
                                              std::uint64_t start = 0,
                                              std::uint64_t count = all) {
     DepthColumns c;
-    if (!node.has_series("depth")) return c;
-    const SeriesReader s = node.series("depth");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("depth", start, count);
@@ -2271,6 +2614,24 @@ void append(Writer& writer, const DepthColumns& c) {
         c.confidence = std::move(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'depth'; empty when the node has
+/// no such series.
+[[nodiscard]] inline DepthColumns read_depth(const NodeReader& node,
+                                             std::uint64_t start = 0,
+                                             std::uint64_t count = all) {
+    if (!node.has_series("depth")) return {};
+    return read_depth(node.series("depth"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<DepthRow> read_depth_rows(const SeriesReader& s,
+                                                           std::uint64_t start = 0,
+                                                           std::uint64_t count = all) {
+    const DepthColumns c = read_depth(s, start, count);
+    std::vector<DepthRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<DepthRow> read_depth_rows(const NodeReader& node,
@@ -2409,20 +2770,35 @@ void append(Writer& writer, const HeadersColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'headers'; empty when the node has
-/// no such series.
-[[nodiscard]] inline HeadersColumns read_headers(const NodeReader& node,
+/// Samples [start, start + count) of a 'headers' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline HeadersColumns read_headers(const SeriesReader& s,
                                                  std::uint64_t start = 0,
                                                  std::uint64_t count = all) {
     HeadersColumns c;
-    if (!node.has_series("headers")) return c;
-    const SeriesReader s = node.series("headers");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("header", start, count);
         c.header = detail::fixed_rows<std::array<std::uint8_t, 2048>>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'headers'; empty when the node has
+/// no such series.
+[[nodiscard]] inline HeadersColumns read_headers(const NodeReader& node,
+                                                 std::uint64_t start = 0,
+                                                 std::uint64_t count = all) {
+    if (!node.has_series("headers")) return {};
+    return read_headers(node.series("headers"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<HeadersRow> read_headers_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const HeadersColumns c = read_headers(s, start, count);
+    std::vector<HeadersRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<HeadersRow> read_headers_rows(
@@ -2562,14 +2938,12 @@ void append(Writer& writer, const WrenchColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'wrench'; empty when the node has
-/// no such series.
-[[nodiscard]] inline WrenchColumns read_wrench(const NodeReader& node,
+/// Samples [start, start + count) of a 'wrench' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline WrenchColumns read_wrench(const SeriesReader& s,
                                                std::uint64_t start = 0,
                                                std::uint64_t count = all) {
     WrenchColumns c;
-    if (!node.has_series("wrench")) return c;
-    const SeriesReader s = node.series("wrench");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("force", start, count);
@@ -2580,6 +2954,24 @@ void append(Writer& writer, const WrenchColumns& c) {
         c.torque = detail::fixed_rows<std::array<double, 3>>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'wrench'; empty when the node has
+/// no such series.
+[[nodiscard]] inline WrenchColumns read_wrench(const NodeReader& node,
+                                               std::uint64_t start = 0,
+                                               std::uint64_t count = all) {
+    if (!node.has_series("wrench")) return {};
+    return read_wrench(node.series("wrench"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<WrenchRow> read_wrench_rows(const SeriesReader& s,
+                                                             std::uint64_t start = 0,
+                                                             std::uint64_t count = all) {
+    const WrenchColumns c = read_wrench(s, start, count);
+    std::vector<WrenchRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<WrenchRow> read_wrench_rows(const NodeReader& node,
@@ -2721,14 +3113,12 @@ void append(Writer& writer, const ProfileColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'profile'; empty when the node has
-/// no such series.
-[[nodiscard]] inline ProfileColumns read_profile(const NodeReader& node,
+/// Samples [start, start + count) of a 'profile' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline ProfileColumns read_profile(const SeriesReader& s,
                                                  std::uint64_t start = 0,
                                                  std::uint64_t count = all) {
     ProfileColumns c;
-    if (!node.has_series("profile")) return c;
-    const SeriesReader s = node.series("profile");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("points", start, count);
@@ -2739,6 +3129,23 @@ void append(Writer& writer, const ProfileColumns& c) {
         c.intensity = std::move(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'profile'; empty when the node has
+/// no such series.
+[[nodiscard]] inline ProfileColumns read_profile(const NodeReader& node,
+                                                 std::uint64_t start = 0,
+                                                 std::uint64_t count = all) {
+    if (!node.has_series("profile")) return {};
+    return read_profile(node.series("profile"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<ProfileRow> read_profile_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const ProfileColumns c = read_profile(s, start, count);
+    std::vector<ProfileRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<ProfileRow> read_profile_rows(
@@ -2923,14 +3330,11 @@ void append(Writer& writer, const RoisColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'rois'; empty when the node has
-/// no such series.
-[[nodiscard]] inline RoisColumns read_rois(const NodeReader& node,
-                                           std::uint64_t start = 0,
+/// Samples [start, start + count) of a 'rois' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline RoisColumns read_rois(const SeriesReader& s, std::uint64_t start = 0,
                                            std::uint64_t count = all) {
     RoisColumns c;
-    if (!node.has_series("rois")) return c;
-    const SeriesReader s = node.series("rois");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("enabled", start, count);
@@ -2949,6 +3353,24 @@ void append(Writer& writer, const RoisColumns& c) {
         c.midpoint = detail::fixed_rows<std::array<double, 3>>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'rois'; empty when the node has
+/// no such series.
+[[nodiscard]] inline RoisColumns read_rois(const NodeReader& node,
+                                           std::uint64_t start = 0,
+                                           std::uint64_t count = all) {
+    if (!node.has_series("rois")) return {};
+    return read_rois(node.series("rois"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<RoisRow> read_rois_rows(const SeriesReader& s,
+                                                         std::uint64_t start = 0,
+                                                         std::uint64_t count = all) {
+    const RoisColumns c = read_rois(s, start, count);
+    std::vector<RoisRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<RoisRow> read_rois_rows(const NodeReader& node,
@@ -3103,14 +3525,12 @@ void append(Writer& writer, const JointStatesColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'joint_states'; empty when the node has
-/// no such series.
-[[nodiscard]] inline JointStatesColumns read_joint_states(const NodeReader& node,
+/// Samples [start, start + count) of a 'joint_states' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline JointStatesColumns read_joint_states(const SeriesReader& s,
                                                           std::uint64_t start = 0,
                                                           std::uint64_t count = all) {
     JointStatesColumns c;
-    if (!node.has_series("joint_states")) return c;
-    const SeriesReader s = node.series("joint_states");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("position", start, count);
@@ -3125,6 +3545,23 @@ void append(Writer& writer, const JointStatesColumns& c) {
         c.effort = std::move(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'joint_states'; empty when the node has
+/// no such series.
+[[nodiscard]] inline JointStatesColumns read_joint_states(const NodeReader& node,
+                                                          std::uint64_t start = 0,
+                                                          std::uint64_t count = all) {
+    if (!node.has_series("joint_states")) return {};
+    return read_joint_states(node.series("joint_states"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<JointStatesRow> read_joint_states_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const JointStatesColumns c = read_joint_states(s, start, count);
+    std::vector<JointStatesRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<JointStatesRow> read_joint_states_rows(
@@ -3191,14 +3628,12 @@ void append(Writer& writer, const TrackingColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'tracking'; empty when the node has
-/// no such series.
-[[nodiscard]] inline TrackingColumns read_tracking(const NodeReader& node,
+/// Samples [start, start + count) of a 'tracking' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline TrackingColumns read_tracking(const SeriesReader& s,
                                                    std::uint64_t start = 0,
                                                    std::uint64_t count = all) {
     TrackingColumns c;
-    if (!node.has_series("tracking")) return c;
-    const SeriesReader s = node.series("tracking");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("status", start, count);
@@ -3213,6 +3648,23 @@ void append(Writer& writer, const TrackingColumns& c) {
         c.orientation_error = detail::scalars<double>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'tracking'; empty when the node has
+/// no such series.
+[[nodiscard]] inline TrackingColumns read_tracking(const NodeReader& node,
+                                                   std::uint64_t start = 0,
+                                                   std::uint64_t count = all) {
+    if (!node.has_series("tracking")) return {};
+    return read_tracking(node.series("tracking"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<TrackingRow> read_tracking_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const TrackingColumns c = read_tracking(s, start, count);
+    std::vector<TrackingRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<TrackingRow> read_tracking_rows(
@@ -3582,14 +4034,12 @@ void append(Writer& writer, const ObjectsColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'objects'; empty when the node has
-/// no such series.
-[[nodiscard]] inline ObjectsColumns read_objects(const NodeReader& node,
+/// Samples [start, start + count) of a 'objects' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline ObjectsColumns read_objects(const SeriesReader& s,
                                                  std::uint64_t start = 0,
                                                  std::uint64_t count = all) {
     ObjectsColumns c;
-    if (!node.has_series("objects")) return c;
-    const SeriesReader s = node.series("objects");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("from_volume", start, count);
@@ -3653,6 +4103,23 @@ void append(Writer& writer, const ObjectsColumns& c) {
     }
     return c;
 }
+/// Samples [start, start + count) of 'objects'; empty when the node has
+/// no such series.
+[[nodiscard]] inline ObjectsColumns read_objects(const NodeReader& node,
+                                                 std::uint64_t start = 0,
+                                                 std::uint64_t count = all) {
+    if (!node.has_series("objects")) return {};
+    return read_objects(node.series("objects"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<ObjectsRow> read_objects_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const ObjectsColumns c = read_objects(s, start, count);
+    std::vector<ObjectsRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
+}
 /// The same as rows.
 [[nodiscard]] inline std::vector<ObjectsRow> read_objects_rows(
     const NodeReader& node, std::uint64_t start = 0, std::uint64_t count = all) {
@@ -3708,20 +4175,35 @@ void append(Writer& writer, const VerticesColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'vertices'; empty when the node has
-/// no such series.
-[[nodiscard]] inline VerticesColumns read_vertices(const NodeReader& node,
+/// Samples [start, start + count) of a 'vertices' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline VerticesColumns read_vertices(const SeriesReader& s,
                                                    std::uint64_t start = 0,
                                                    std::uint64_t count = all) {
     VerticesColumns c;
-    if (!node.has_series("vertices")) return c;
-    const SeriesReader s = node.series("vertices");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("position", start, count);
         c.position = detail::fixed_rows<std::array<float, 3>>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'vertices'; empty when the node has
+/// no such series.
+[[nodiscard]] inline VerticesColumns read_vertices(const NodeReader& node,
+                                                   std::uint64_t start = 0,
+                                                   std::uint64_t count = all) {
+    if (!node.has_series("vertices")) return {};
+    return read_vertices(node.series("vertices"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<VerticesRow> read_vertices_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const VerticesColumns c = read_vertices(s, start, count);
+    std::vector<VerticesRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<VerticesRow> read_vertices_rows(
@@ -3779,20 +4261,35 @@ void append(Writer& writer, const TrianglesColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'triangles'; empty when the node has
-/// no such series.
-[[nodiscard]] inline TrianglesColumns read_triangles(const NodeReader& node,
+/// Samples [start, start + count) of a 'triangles' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline TrianglesColumns read_triangles(const SeriesReader& s,
                                                      std::uint64_t start = 0,
                                                      std::uint64_t count = all) {
     TrianglesColumns c;
-    if (!node.has_series("triangles")) return c;
-    const SeriesReader s = node.series("triangles");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("vertices", start, count);
         c.vertices = detail::fixed_rows<std::array<std::uint32_t, 3>>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'triangles'; empty when the node has
+/// no such series.
+[[nodiscard]] inline TrianglesColumns read_triangles(const NodeReader& node,
+                                                     std::uint64_t start = 0,
+                                                     std::uint64_t count = all) {
+    if (!node.has_series("triangles")) return {};
+    return read_triangles(node.series("triangles"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<TrianglesRow> read_triangles_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const TrianglesColumns c = read_triangles(s, start, count);
+    std::vector<TrianglesRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<TrianglesRow> read_triangles_rows(
@@ -3875,14 +4372,12 @@ void append(Writer& writer, const RegistrationColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'registration'; empty when the node has
-/// no such series.
-[[nodiscard]] inline RegistrationColumns read_registration(const NodeReader& node,
+/// Samples [start, start + count) of a 'registration' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline RegistrationColumns read_registration(const SeriesReader& s,
                                                            std::uint64_t start = 0,
                                                            std::uint64_t count = all) {
     RegistrationColumns c;
-    if (!node.has_series("registration")) return c;
-    const SeriesReader s = node.series("registration");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("marker_id", start, count);
@@ -3905,6 +4400,23 @@ void append(Writer& writer, const RegistrationColumns& c) {
         c.section_offset = detail::scalars<double>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'registration'; empty when the node has
+/// no such series.
+[[nodiscard]] inline RegistrationColumns read_registration(const NodeReader& node,
+                                                           std::uint64_t start = 0,
+                                                           std::uint64_t count = all) {
+    if (!node.has_series("registration")) return {};
+    return read_registration(node.series("registration"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<RegistrationRow> read_registration_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const RegistrationColumns c = read_registration(s, start, count);
+    std::vector<RegistrationRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<RegistrationRow> read_registration_rows(
@@ -4093,14 +4605,12 @@ void append(Writer& writer, const PointsColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'points'; empty when the node has
-/// no such series.
-[[nodiscard]] inline PointsColumns read_points(const NodeReader& node,
+/// Samples [start, start + count) of a 'points' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline PointsColumns read_points(const SeriesReader& s,
                                                std::uint64_t start = 0,
                                                std::uint64_t count = all) {
     PointsColumns c;
-    if (!node.has_series("points")) return c;
-    const SeriesReader s = node.series("points");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("point_id", start, count);
@@ -4123,6 +4633,24 @@ void append(Writer& writer, const PointsColumns& c) {
         c.visible = detail::bytes_of_bools(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'points'; empty when the node has
+/// no such series.
+[[nodiscard]] inline PointsColumns read_points(const NodeReader& node,
+                                               std::uint64_t start = 0,
+                                               std::uint64_t count = all) {
+    if (!node.has_series("points")) return {};
+    return read_points(node.series("points"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<PointsRow> read_points_rows(const SeriesReader& s,
+                                                             std::uint64_t start = 0,
+                                                             std::uint64_t count = all) {
+    const PointsColumns c = read_points(s, start, count);
+    std::vector<PointsRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<PointsRow> read_points_rows(const NodeReader& node,
@@ -4196,14 +4724,12 @@ void append(Writer& writer, const GroupsColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'groups'; empty when the node has
-/// no such series.
-[[nodiscard]] inline GroupsColumns read_groups(const NodeReader& node,
+/// Samples [start, start + count) of a 'groups' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline GroupsColumns read_groups(const SeriesReader& s,
                                                std::uint64_t start = 0,
                                                std::uint64_t count = all) {
     GroupsColumns c;
-    if (!node.has_series("groups")) return c;
-    const SeriesReader s = node.series("groups");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("group_id", start, count);
@@ -4222,6 +4748,24 @@ void append(Writer& writer, const GroupsColumns& c) {
         c.reference_frame = detail::scalars<std::uint32_t>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'groups'; empty when the node has
+/// no such series.
+[[nodiscard]] inline GroupsColumns read_groups(const NodeReader& node,
+                                               std::uint64_t start = 0,
+                                               std::uint64_t count = all) {
+    if (!node.has_series("groups")) return {};
+    return read_groups(node.series("groups"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<GroupsRow> read_groups_rows(const SeriesReader& s,
+                                                             std::uint64_t start = 0,
+                                                             std::uint64_t count = all) {
+    const GroupsColumns c = read_groups(s, start, count);
+    std::vector<GroupsRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<GroupsRow> read_groups_rows(const NodeReader& node,
@@ -4282,14 +4826,12 @@ void append(Writer& writer, const MembershipsColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'memberships'; empty when the node has
-/// no such series.
-[[nodiscard]] inline MembershipsColumns read_memberships(const NodeReader& node,
+/// Samples [start, start + count) of a 'memberships' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline MembershipsColumns read_memberships(const SeriesReader& s,
                                                          std::uint64_t start = 0,
                                                          std::uint64_t count = all) {
     MembershipsColumns c;
-    if (!node.has_series("memberships")) return c;
-    const SeriesReader s = node.series("memberships");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("point_id", start, count);
@@ -4300,6 +4842,23 @@ void append(Writer& writer, const MembershipsColumns& c) {
         c.group_id = detail::scalars<std::uint32_t>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'memberships'; empty when the node has
+/// no such series.
+[[nodiscard]] inline MembershipsColumns read_memberships(const NodeReader& node,
+                                                         std::uint64_t start = 0,
+                                                         std::uint64_t count = all) {
+    if (!node.has_series("memberships")) return {};
+    return read_memberships(node.series("memberships"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<MembershipsRow> read_memberships_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const MembershipsColumns c = read_memberships(s, start, count);
+    std::vector<MembershipsRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<MembershipsRow> read_memberships_rows(
@@ -4473,14 +5032,12 @@ void append(Writer& writer, const FeaturesColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'features'; empty when the node has
-/// no such series.
-[[nodiscard]] inline FeaturesColumns read_features(const NodeReader& node,
+/// Samples [start, start + count) of a 'features' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline FeaturesColumns read_features(const SeriesReader& s,
                                                    std::uint64_t start = 0,
                                                    std::uint64_t count = all) {
     FeaturesColumns c;
-    if (!node.has_series("features")) return c;
-    const SeriesReader s = node.series("features");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("feature_id", start, count);
@@ -4560,6 +5117,23 @@ void append(Writer& writer, const FeaturesColumns& c) {
     }
     return c;
 }
+/// Samples [start, start + count) of 'features'; empty when the node has
+/// no such series.
+[[nodiscard]] inline FeaturesColumns read_features(const NodeReader& node,
+                                                   std::uint64_t start = 0,
+                                                   std::uint64_t count = all) {
+    if (!node.has_series("features")) return {};
+    return read_features(node.series("features"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<FeaturesRow> read_features_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const FeaturesColumns c = read_features(s, start, count);
+    std::vector<FeaturesRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
+}
 /// The same as rows.
 [[nodiscard]] inline std::vector<FeaturesRow> read_features_rows(
     const NodeReader& node, std::uint64_t start = 0, std::uint64_t count = all) {
@@ -4617,14 +5191,12 @@ void append(Writer& writer, const FeatureInputsColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'feature_inputs'; empty when the node has
-/// no such series.
-[[nodiscard]] inline FeatureInputsColumns read_feature_inputs(const NodeReader& node,
+/// Samples [start, start + count) of a 'feature_inputs' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline FeatureInputsColumns read_feature_inputs(const SeriesReader& s,
                                                               std::uint64_t start = 0,
                                                               std::uint64_t count = all) {
     FeatureInputsColumns c;
-    if (!node.has_series("feature_inputs")) return c;
-    const SeriesReader s = node.series("feature_inputs");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("feature_id", start, count);
@@ -4635,6 +5207,23 @@ void append(Writer& writer, const FeatureInputsColumns& c) {
         c.point_id = detail::scalars<std::uint32_t>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'feature_inputs'; empty when the node has
+/// no such series.
+[[nodiscard]] inline FeatureInputsColumns read_feature_inputs(const NodeReader& node,
+                                                              std::uint64_t start = 0,
+                                                              std::uint64_t count = all) {
+    if (!node.has_series("feature_inputs")) return {};
+    return read_feature_inputs(node.series("feature_inputs"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<FeatureInputsRow> read_feature_inputs_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const FeatureInputsColumns c = read_feature_inputs(s, start, count);
+    std::vector<FeatureInputsRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<FeatureInputsRow> read_feature_inputs_rows(
@@ -4695,13 +5284,11 @@ void append(Writer& writer, const FeatureSourcesColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'feature_sources'; empty when the node has
-/// no such series.
+/// Samples [start, start + count) of a 'feature_sources' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
 [[nodiscard]] inline FeatureSourcesColumns read_feature_sources(
-    const NodeReader& node, std::uint64_t start = 0, std::uint64_t count = all) {
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
     FeatureSourcesColumns c;
-    if (!node.has_series("feature_sources")) return c;
-    const SeriesReader s = node.series("feature_sources");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("feature_id", start, count);
@@ -4712,6 +5299,22 @@ void append(Writer& writer, const FeatureSourcesColumns& c) {
         c.source_id = detail::scalars<std::uint32_t>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'feature_sources'; empty when the node has
+/// no such series.
+[[nodiscard]] inline FeatureSourcesColumns read_feature_sources(
+    const NodeReader& node, std::uint64_t start = 0, std::uint64_t count = all) {
+    if (!node.has_series("feature_sources")) return {};
+    return read_feature_sources(node.series("feature_sources"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<FeatureSourcesRow> read_feature_sources_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const FeatureSourcesColumns c = read_feature_sources(s, start, count);
+    std::vector<FeatureSourcesRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<FeatureSourcesRow> read_feature_sources_rows(
@@ -4792,14 +5395,12 @@ void append(Writer& writer, const ConstructionsColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'constructions'; empty when the node has
-/// no such series.
-[[nodiscard]] inline ConstructionsColumns read_constructions(const NodeReader& node,
+/// Samples [start, start + count) of a 'constructions' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline ConstructionsColumns read_constructions(const SeriesReader& s,
                                                              std::uint64_t start = 0,
                                                              std::uint64_t count = all) {
     ConstructionsColumns c;
-    if (!node.has_series("constructions")) return c;
-    const SeriesReader s = node.series("constructions");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("point_id", start, count);
@@ -4822,6 +5423,23 @@ void append(Writer& writer, const ConstructionsColumns& c) {
         c.angle = detail::scalars<double>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'constructions'; empty when the node has
+/// no such series.
+[[nodiscard]] inline ConstructionsColumns read_constructions(const NodeReader& node,
+                                                             std::uint64_t start = 0,
+                                                             std::uint64_t count = all) {
+    if (!node.has_series("constructions")) return {};
+    return read_constructions(node.series("constructions"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<ConstructionsRow> read_constructions_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const ConstructionsColumns c = read_constructions(s, start, count);
+    std::vector<ConstructionsRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<ConstructionsRow> read_constructions_rows(
@@ -4881,13 +5499,11 @@ void append(Writer& writer, const ConstructionSourcesColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'construction_sources'; empty when the node has
-/// no such series.
+/// Samples [start, start + count) of a 'construction_sources' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
 [[nodiscard]] inline ConstructionSourcesColumns read_construction_sources(
-    const NodeReader& node, std::uint64_t start = 0, std::uint64_t count = all) {
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
     ConstructionSourcesColumns c;
-    if (!node.has_series("construction_sources")) return c;
-    const SeriesReader s = node.series("construction_sources");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("point_id", start, count);
@@ -4898,6 +5514,22 @@ void append(Writer& writer, const ConstructionSourcesColumns& c) {
         c.feature_id = detail::scalars<std::uint32_t>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'construction_sources'; empty when the node has
+/// no such series.
+[[nodiscard]] inline ConstructionSourcesColumns read_construction_sources(
+    const NodeReader& node, std::uint64_t start = 0, std::uint64_t count = all) {
+    if (!node.has_series("construction_sources")) return {};
+    return read_construction_sources(node.series("construction_sources"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<ConstructionSourcesRow> read_construction_sources_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const ConstructionSourcesColumns c = read_construction_sources(s, start, count);
+    std::vector<ConstructionSourcesRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<ConstructionSourcesRow> read_construction_sources_rows(
@@ -5091,14 +5723,12 @@ void append(Writer& writer, const TrajectoriesColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'trajectories'; empty when the node has
-/// no such series.
-[[nodiscard]] inline TrajectoriesColumns read_trajectories(const NodeReader& node,
+/// Samples [start, start + count) of a 'trajectories' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline TrajectoriesColumns read_trajectories(const SeriesReader& s,
                                                            std::uint64_t start = 0,
                                                            std::uint64_t count = all) {
     TrajectoriesColumns c;
-    if (!node.has_series("trajectories")) return c;
-    const SeriesReader s = node.series("trajectories");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("kind", start, count);
@@ -5153,6 +5783,23 @@ void append(Writer& writer, const TrajectoriesColumns& c) {
         c.pose_count = detail::scalars<std::uint64_t>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'trajectories'; empty when the node has
+/// no such series.
+[[nodiscard]] inline TrajectoriesColumns read_trajectories(const NodeReader& node,
+                                                           std::uint64_t start = 0,
+                                                           std::uint64_t count = all) {
+    if (!node.has_series("trajectories")) return {};
+    return read_trajectories(node.series("trajectories"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<TrajectoriesRow> read_trajectories_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const TrajectoriesColumns c = read_trajectories(s, start, count);
+    std::vector<TrajectoriesRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<TrajectoriesRow> read_trajectories_rows(
@@ -5275,14 +5922,12 @@ void append(Writer& writer, const PosesColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'poses'; empty when the node has
-/// no such series.
-[[nodiscard]] inline PosesColumns read_poses(const NodeReader& node,
+/// Samples [start, start + count) of a 'poses' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline PosesColumns read_poses(const SeriesReader& s,
                                              std::uint64_t start = 0,
                                              std::uint64_t count = all) {
     PosesColumns c;
-    if (!node.has_series("poses")) return c;
-    const SeriesReader s = node.series("poses");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("trajectory", start, count);
@@ -5325,6 +5970,24 @@ void append(Writer& writer, const PosesColumns& c) {
         c.detector_rotation = detail::fixed_rows<std::array<double, 4>>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'poses'; empty when the node has
+/// no such series.
+[[nodiscard]] inline PosesColumns read_poses(const NodeReader& node,
+                                             std::uint64_t start = 0,
+                                             std::uint64_t count = all) {
+    if (!node.has_series("poses")) return {};
+    return read_poses(node.series("poses"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<PosesRow> read_poses_rows(const SeriesReader& s,
+                                                           std::uint64_t start = 0,
+                                                           std::uint64_t count = all) {
+    const PosesColumns c = read_poses(s, start, count);
+    std::vector<PosesRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<PosesRow> read_poses_rows(const NodeReader& node,
@@ -5443,14 +6106,11 @@ void append(Writer& writer, const PoseColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'pose'; empty when the node has
-/// no such series.
-[[nodiscard]] inline PoseColumns read_pose(const NodeReader& node,
-                                           std::uint64_t start = 0,
+/// Samples [start, start + count) of a 'pose' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline PoseColumns read_pose(const SeriesReader& s, std::uint64_t start = 0,
                                            std::uint64_t count = all) {
     PoseColumns c;
-    if (!node.has_series("pose")) return c;
-    const SeriesReader s = node.series("pose");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("translation", start, count);
@@ -5461,6 +6121,24 @@ void append(Writer& writer, const PoseColumns& c) {
         c.rotation = detail::fixed_rows<std::array<double, 4>>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'pose'; empty when the node has
+/// no such series.
+[[nodiscard]] inline PoseColumns read_pose(const NodeReader& node,
+                                           std::uint64_t start = 0,
+                                           std::uint64_t count = all) {
+    if (!node.has_series("pose")) return {};
+    return read_pose(node.series("pose"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<PoseRow> read_pose_rows(const SeriesReader& s,
+                                                         std::uint64_t start = 0,
+                                                         std::uint64_t count = all) {
+    const PoseColumns c = read_pose(s, start, count);
+    std::vector<PoseRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<PoseRow> read_pose_rows(const NodeReader& node,
@@ -5622,20 +6300,36 @@ void append(Writer& writer, const SlicesColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'slices'; empty when the node has
-/// no such series.
-[[nodiscard]] inline SlicesColumns read_slices(const NodeReader& node,
+/// Samples [start, start + count) of a 'slices' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline SlicesColumns read_slices(const SeriesReader& s,
                                                std::uint64_t start = 0,
                                                std::uint64_t count = all) {
     SlicesColumns c;
-    if (!node.has_series("slices")) return c;
-    const SeriesReader s = node.series("slices");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("slice", start, count);
         c.slice = std::move(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'slices'; empty when the node has
+/// no such series.
+[[nodiscard]] inline SlicesColumns read_slices(const NodeReader& node,
+                                               std::uint64_t start = 0,
+                                               std::uint64_t count = all) {
+    if (!node.has_series("slices")) return {};
+    return read_slices(node.series("slices"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<SlicesRow> read_slices_rows(const SeriesReader& s,
+                                                             std::uint64_t start = 0,
+                                                             std::uint64_t count = all) {
+    const SlicesColumns c = read_slices(s, start, count);
+    std::vector<SlicesRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<SlicesRow> read_slices_rows(const NodeReader& node,
@@ -5798,20 +6492,36 @@ void append(Writer& writer, const ImageColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'image'; empty when the node has
-/// no such series.
-[[nodiscard]] inline ImageColumns read_image(const NodeReader& node,
+/// Samples [start, start + count) of a 'image' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline ImageColumns read_image(const SeriesReader& s,
                                              std::uint64_t start = 0,
                                              std::uint64_t count = all) {
     ImageColumns c;
-    if (!node.has_series("image")) return c;
-    const SeriesReader s = node.series("image");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("image", start, count);
         c.image = std::move(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'image'; empty when the node has
+/// no such series.
+[[nodiscard]] inline ImageColumns read_image(const NodeReader& node,
+                                             std::uint64_t start = 0,
+                                             std::uint64_t count = all) {
+    if (!node.has_series("image")) return {};
+    return read_image(node.series("image"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<ImageRow> read_image_rows(const SeriesReader& s,
+                                                           std::uint64_t start = 0,
+                                                           std::uint64_t count = all) {
+    const ImageColumns c = read_image(s, start, count);
+    std::vector<ImageRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<ImageRow> read_image_rows(const NodeReader& node,
@@ -5894,14 +6604,12 @@ void append(Writer& writer, const StateColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'state'; empty when the node has
-/// no such series.
-[[nodiscard]] inline StateColumns read_state(const NodeReader& node,
+/// Samples [start, start + count) of a 'state' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline StateColumns read_state(const SeriesReader& s,
                                              std::uint64_t start = 0,
                                              std::uint64_t count = all) {
     StateColumns c;
-    if (!node.has_series("state")) return c;
-    const SeriesReader s = node.series("state");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("binning", start, count);
@@ -5928,6 +6636,24 @@ void append(Writer& writer, const StateColumns& c) {
         c.gain = detail::scalars<double>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'state'; empty when the node has
+/// no such series.
+[[nodiscard]] inline StateColumns read_state(const NodeReader& node,
+                                             std::uint64_t start = 0,
+                                             std::uint64_t count = all) {
+    if (!node.has_series("state")) return {};
+    return read_state(node.series("state"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<StateRow> read_state_rows(const SeriesReader& s,
+                                                           std::uint64_t start = 0,
+                                                           std::uint64_t count = all) {
+    const StateColumns c = read_state(s, start, count);
+    std::vector<StateRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<StateRow> read_state_rows(const NodeReader& node,
@@ -6000,14 +6726,12 @@ void append(Writer& writer, const CalibrationColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'calibration'; empty when the node has
-/// no such series.
-[[nodiscard]] inline CalibrationColumns read_calibration(const NodeReader& node,
+/// Samples [start, start + count) of a 'calibration' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline CalibrationColumns read_calibration(const SeriesReader& s,
                                                          std::uint64_t start = 0,
                                                          std::uint64_t count = all) {
     CalibrationColumns c;
-    if (!node.has_series("calibration")) return c;
-    const SeriesReader s = node.series("calibration");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("dark", start, count);
@@ -6022,6 +6746,23 @@ void append(Writer& writer, const CalibrationColumns& c) {
         c.bad_pixels = std::move(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'calibration'; empty when the node has
+/// no such series.
+[[nodiscard]] inline CalibrationColumns read_calibration(const NodeReader& node,
+                                                         std::uint64_t start = 0,
+                                                         std::uint64_t count = all) {
+    if (!node.has_series("calibration")) return {};
+    return read_calibration(node.series("calibration"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<CalibrationRow> read_calibration_rows(
+    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {
+    const CalibrationColumns c = read_calibration(s, start, count);
+    std::vector<CalibrationRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<CalibrationRow> read_calibration_rows(
@@ -6236,14 +6977,12 @@ void append(Writer& writer, const StateColumns& c) {
     writer.append_many(std::span<const std::int64_t>(c.time_ns), f);
 }
 
-/// Samples [start, start + count) of 'state'; empty when the node has
-/// no such series.
-[[nodiscard]] inline StateColumns read_state(const NodeReader& node,
+/// Samples [start, start + count) of a 'state' SeriesReader
+/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).
+[[nodiscard]] inline StateColumns read_state(const SeriesReader& s,
                                              std::uint64_t start = 0,
                                              std::uint64_t count = all) {
     StateColumns c;
-    if (!node.has_series("state")) return c;
-    const SeriesReader s = node.series("state");
     c.time_ns = s.time(start, count);
     {
         Array a = s.read("emission_state", start, count);
@@ -6282,6 +7021,24 @@ void append(Writer& writer, const StateColumns& c) {
         c.filter_thickness_mm = detail::scalars<double>(a);
     }
     return c;
+}
+/// Samples [start, start + count) of 'state'; empty when the node has
+/// no such series.
+[[nodiscard]] inline StateColumns read_state(const NodeReader& node,
+                                             std::uint64_t start = 0,
+                                             std::uint64_t count = all) {
+    if (!node.has_series("state")) return {};
+    return read_state(node.series("state"), start, count);
+}
+/// The same as rows (from a SeriesReader).
+[[nodiscard]] inline std::vector<StateRow> read_state_rows(const SeriesReader& s,
+                                                           std::uint64_t start = 0,
+                                                           std::uint64_t count = all) {
+    const StateColumns c = read_state(s, start, count);
+    std::vector<StateRow> rows;
+    rows.reserve(c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));
+    return rows;
 }
 /// The same as rows.
 [[nodiscard]] inline std::vector<StateRow> read_state_rows(const NodeReader& node,

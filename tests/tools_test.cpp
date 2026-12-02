@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <numbers>
 #include <raybotic/scan/rbscan.hpp>
+#include <raybotic/scan/schemas.hpp>
 
 #include "test_util.hpp"
 
@@ -334,4 +336,79 @@ TEST(Tools, ValidateFindsBrokenSegmentsAndReferences) {
         << text;
     EXPECT_NE(text.find("image_index values beyond"), std::string::npos) << text;
     EXPECT_NE(rs::to_json(r).find("\"ok\": false"), std::string::npos);
+}
+
+TEST(Tools, ResolveGeometryPreservesLiveProjectionsAndValidateToleratesLiveSidecar) {
+    namespace sc = raybotic::scan::schemas;
+    TempDir dir;
+    write_scan(dir.path());
+
+    // Add acquisitions/scan_0 with segmented live_projections (as recorded live).
+    {
+        auto scan = rs::ScanWriter::open(dir.path());
+        sc::ct_acquisition::Attributes acq_attrs;
+        acq_attrs.type = "ct_scan";
+        acq_attrs.source = "sensors/source_0";
+        acq_attrs.detector = "sensors/detector_0";
+        acq_attrs.world_frame = "world";
+        auto acq = sc::ct_acquisition::add(scan, "scan_0", acq_attrs);
+        auto live = acq.segmented_series("live_projections", {},
+                                         {.segment_size = 5, .flush_every = 1});
+        for (std::uint64_t i = 0; i < 12; ++i) {
+            sc::ct_acquisition::LiveProjectionsRow r;
+            r.time_ns = static_cast<std::int64_t>(i) * image_period;
+            r.image_index = i;
+            r.source_position = {0.4, 0.0, 0.0};
+            r.detector_position = {-0.6, 0.0, 0.0};
+            r.detector_u = {0.0, 1.0, 0.0};
+            r.detector_v = {0.0, 0.0, -1.0};
+            r.pixel_size = {200e-6, 200e-6};
+            r.voltage_kv =
+                115.0 + static_cast<double>(i);  // distinct from resolved 120 kV
+            r.current_ua = 45.0;
+            r.flags = 0;
+            sc::ct_acquisition::append(live, r);
+        }
+        scan.finalize();
+    }
+
+    // Sidecar directory <scan>/live/ used during live reconstruction.
+    const auto live_dir = dir.path() / "live";
+    std::filesystem::create_directories(live_dir);
+    for (const char* name : {"plan.json", "flat.json", "volume.json", "volume.raw"}) {
+        std::ofstream(live_dir / name) << "{}";
+    }
+
+    // Validate passes with live_projections only (before resolve-geometry) and live/.
+    {
+        const auto r = rs::validate(dir.path());
+        EXPECT_TRUE(r.ok()) << rs::to_text(r);
+        EXPECT_EQ(r.count(rs::Severity::Warning), 0u) << rs::to_text(r);
+    }
+
+    // resolve-geometry writes projections on the same acquisition without disturbing
+    // live_projections.
+    const auto res = rs::resolve_geometry(dir.path());
+    EXPECT_EQ(res.acquisition, "acquisitions/scan_0");
+    EXPECT_EQ(res.projections, 12u);
+
+    {
+        const auto scan = rs::ScanReader::open(dir.path());
+        const auto acq = scan.node("acquisitions/scan_0");
+        EXPECT_TRUE(acq.has_series("projections"));
+        EXPECT_TRUE(acq.has_series("live_projections"));
+        const auto proj = sc::ct_acquisition::read_projections_rows(acq);
+        const auto live = sc::ct_acquisition::read_live_projections_rows(acq);
+        ASSERT_EQ(proj.size(), 12u);
+        ASSERT_EQ(live.size(), 12u);
+        EXPECT_DOUBLE_EQ(proj[0].voltage_kv, 120.0);
+        EXPECT_DOUBLE_EQ(live[0].voltage_kv, 115.0);
+        EXPECT_DOUBLE_EQ(live[11].voltage_kv, 126.0);
+    }
+
+    // Validate passes with both projections and live_projections plus <scan>/live/.
+    const auto report = rs::validate(dir.path());
+    EXPECT_TRUE(report.ok()) << rs::to_text(report);
+    // Only the 1 extrapolated image in resolved projections produces a warning.
+    EXPECT_EQ(report.count(rs::Severity::Warning), 1u) << rs::to_text(report);
 }

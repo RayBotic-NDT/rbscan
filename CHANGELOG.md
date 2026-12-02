@@ -11,6 +11,46 @@ library release can read every format version with the same major number
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-02
+
+Writes and reads format version 1.0.
+
+### Added
+
+- `raybotic.ct_acquisition/1` optional segmented series `live_projections`:
+  same fields, units and `flags` semantics as `projections`, stored in segment
+  files (`acquisitions/<name>/live_projections/seg_*.h5`) for concurrent SWMR
+  reading during a scan and linked into the master as virtual datasets on
+  `ScanWriter::finalize()`. `rbscan validate` checks `live_projections`
+  alongside `projections`, while `rbscan resolve-geometry` writes `projections`
+  and leaves `live_projections` untouched.
+- Generated typed series readers (`read_<series>` / `read_<series>_rows` in
+  `schemas.hpp` and `<Series>.read` in `rbscan.schema_api`) now accept a
+  `SeriesReader` directly (e.g. from `SeriesReader::open_segments`), not only a
+  `NodeReader`.
+- Live projection helpers: `ct_acquisition::LiveProjection` and
+  `ct_acquisition::read_live_projection` in `schema_helpers.hpp` (from a
+  `ScanReader`/`NodeReader` or directly from `SeriesReader` pairs without
+  opening the master), and a `series` parameter (`"projections"` or
+  `"live_projections"`) on Python's `read_projection`.
+- Live CT reconstruction examples in C++ (`examples/live_reconstruction.cpp`,
+  target `rbscan_live_reconstruction`) and Python
+  (`python/examples/live_reconstruction.py`).
+
+### Fixed
+
+- Cross-process SWMR on Windows: disabled HDF5 file locking on SWMR segment
+  opens/creates so a reader process's shared `LockFileEx` lock no longer blocks
+  concurrent writes from the recorder with `EACCES`.
+- SWMR partial-chunk rewrites now write the updated chunk before extending the
+  dataset so concurrent readers never observe the new extent with stale bytes.
+- SWMR segment rollovers refresh the previous segment once more when a new
+  segment opens so its final samples are never skipped; `SeriesReader::open_segments`
+  now leaves field metadata untouched on partial opens and throws until the
+  first segment is ready.
+- `ScanReader::open` now rejects opening a master file that is already open for
+  writing in the same process (`H5F_ACC_RDWR`).
+
 ## [0.3.3] - 2026-11-19
 
 Writes and reads format version 1.0.

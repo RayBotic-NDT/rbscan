@@ -387,15 +387,13 @@ def gen_cpp_series(s: dict, sname: str, ser: dict) -> list[str]:
     L.append("    writer.append_many(std::span<const std::int64_t>(c.time_ns), f);")
     L.append("}")
     L.append("")
-    # read columns
-    L.append(f"/// Samples [start, start + count) of '{sname}'; empty when the node has")
-    L.append("/// no such series.")
-    L.append(f"[[nodiscard]] inline {cols} read_{sname}(const NodeReader& node,")
+    # read columns (from SeriesReader or NodeReader)
+    L.append(f"/// Samples [start, start + count) of a '{sname}' SeriesReader")
+    L.append("/// (e.g. from NodeReader::series() or SeriesReader::open_segments()).")
+    L.append(f"[[nodiscard]] inline {cols} read_{sname}(const SeriesReader& s,")
     L.append(f"{' ' * (len(cols) + 20)}std::uint64_t start = 0,")
     L.append(f"{' ' * (len(cols) + 20)}std::uint64_t count = all) {{")
     L.append(f"    {cols} c;")
-    L.append(f'    if (!node.has_series("{sname}")) return c;')
-    L.append(f'    const SeriesReader s = node.series("{sname}");')
     L.append("    c.time_ns = s.time(start, count);")
     for name, f in fields.items():
         m = cpp_name(name)
@@ -411,6 +409,23 @@ def gen_cpp_series(s: dict, sname: str, ser: dict) -> list[str]:
             L.append(f"        c.{m} = detail::scalars<{cpp_row_type(f)}>(a);")
         L.append("    }")
     L.append("    return c;")
+    L.append("}")
+    L.append(f"/// Samples [start, start + count) of '{sname}'; empty when the node has")
+    L.append("/// no such series.")
+    L.append(f"[[nodiscard]] inline {cols} read_{sname}(const NodeReader& node,")
+    L.append(f"{' ' * (len(cols) + 20)}std::uint64_t start = 0,")
+    L.append(f"{' ' * (len(cols) + 20)}std::uint64_t count = all) {{")
+    L.append(f'    if (!node.has_series("{sname}")) return {{}};')
+    L.append(f'    return read_{sname}(node.series("{sname}"), start, count);')
+    L.append("}")
+    L.append(f"/// The same as rows (from a SeriesReader).")
+    L.append(f"[[nodiscard]] inline std::vector<{row}> read_{sname}_rows(")
+    L.append("    const SeriesReader& s, std::uint64_t start = 0, std::uint64_t count = all) {")
+    L.append(f"    const {cols} c = read_{sname}(s, start, count);")
+    L.append(f"    std::vector<{row}> rows;")
+    L.append("    rows.reserve(c.size());")
+    L.append("    for (std::size_t i = 0; i < c.size(); ++i) rows.push_back(c.row(i));")
+    L.append("    return rows;")
     L.append("}")
     L.append(f"/// The same as rows.")
     L.append(f"[[nodiscard]] inline std::vector<{row}> read_{sname}_rows(")
@@ -775,10 +790,13 @@ def _append_columns(obj, writer) -> None:
 
 
 def _read_columns(cls, node, start: int, count: int | None):
-    if cls.NAME not in node.series_names:
-        return cls(**{f.name: np.empty(0) for f in dataclasses.fields(cls)
-                      if f.default is dataclasses.MISSING})
-    series = node[cls.NAME]
+    if hasattr(node, "series_names"):
+        if cls.NAME not in node.series_names:
+            return cls(**{f.name: np.empty(0) for f in dataclasses.fields(cls)
+                          if f.default is dataclasses.MISSING})
+        series = node[cls.NAME]
+    else:
+        series = node
     values = {"time": series.time(start, count)}
     for f in dataclasses.fields(cls):
         if f.name != "time":
