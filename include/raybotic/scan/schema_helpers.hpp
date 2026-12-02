@@ -352,6 +352,12 @@ struct Projection {
     Array image;
 };
 
+/// One live projection: its live geometry row and the detector image it refers to.
+struct LiveProjection {
+    LiveProjectionsRow geometry;
+    Array image;
+};
+
 /// Row `index` of the acquisition's projections with its image, taken from
 /// the detector node the acquisition names (image_index).
 [[nodiscard]] inline Projection read_projection(const ScanReader& scan,
@@ -366,6 +372,37 @@ struct Projection {
     p.image = scan.node(a.detector)
                   .series("image")
                   .read_sample("image", p.geometry.image_index);
+    return p;
+}
+
+/// Row `index` of the acquisition's live_projections with its image, taken
+/// from the detector node the acquisition names (image_index).
+[[nodiscard]] inline LiveProjection read_live_projection(const ScanReader& scan,
+                                                         const NodeReader& acquisition,
+                                                         std::uint64_t index) {
+    const auto rows = read_live_projections_rows(acquisition, index, 1);
+    if (rows.empty()) {
+        throw Error(acquisition.path() + ": no live projection " + std::to_string(index));
+    }
+    LiveProjection p{rows.front(), {}};
+    const Attributes a = read(acquisition);
+    p.image = scan.node(a.detector)
+                  .series("image")
+                  .read_sample("image", p.geometry.image_index);
+    return p;
+}
+
+/// Row `index` from a live_projections SeriesReader with the matching detector
+/// image from `images` (for live SWMR reading without opening the master).
+[[nodiscard]] inline LiveProjection read_live_projection(
+    const SeriesReader& live_projections, const SeriesReader& images,
+    std::uint64_t index) {
+    const auto rows = read_live_projections_rows(live_projections, index, 1);
+    if (rows.empty()) {
+        throw Error("live_projections: no projection " + std::to_string(index));
+    }
+    LiveProjection p{rows.front(), {}};
+    p.image = images.read_sample("image", p.geometry.image_index);
     return p;
 }
 

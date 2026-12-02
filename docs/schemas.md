@@ -26,7 +26,7 @@ its meaning (here a 4x4 matrix).
 | [`raybotic.force_torque/1`](#rayboticforce_torque1) | `sensors` | `wrench` (inline) | a 6-axis force/torque sensor |
 | [`raybotic.robot_arm/1`](#rayboticrobot_arm1) | `robots` | `joint_states`, `tracking` (inline) | a serial robot arm |
 | [`raybotic.transform/1`](#raybotictransform1) | `frames` | `pose` (inline) | one edge of the TF tree |
-| [`raybotic.ct_acquisition/1`](#rayboticct_acquisition1) | `acquisitions` | `scan_poses`, `projections` (inline) | one CT scan with its geometry |
+| [`raybotic.ct_acquisition/1`](#rayboticct_acquisition1) | `acquisitions` | `scan_poses`, `projections` (inline), `live_projections` (segmented) | one CT scan with its geometry |
 | [`raybotic.trajectory_plan/1`](#raybotictrajectory_plan1) | `trajectories` | `trajectories`, `poses` (inline) | a set of planned trajectories |
 | [`raybotic.reconstruction/1`](#rayboticreconstruction1) | `reconstructions` | `rois` (inline) | reconstruction settings or one run |
 | [`raybotic.volume/1`](#rayboticvolume1) | `volumes` | `slices` (segmented) | a 3-D volume |
@@ -341,6 +341,16 @@ the source and detector states.
 | `current_ua` | float64 | | µA | source current at the exposure |
 | `integration_time_ms` *(optional)* | float64 | | ms | detector integration time |
 | `flags` | uint32 | | | quality bits, see below |
+
+Series **`live_projections`** *(optional, segmented)*: same fields, types,
+shapes, units and `flags` semantics as `projections`, stored in segment files
+(`acquisitions/<name>/live_projections/seg_*.h5`) so live reconstruction can
+follow projection geometry concurrently via SWMR (`SeriesReader::open_segments`
++ `refresh`) while the master file is still open for writing. On
+`ScanWriter::finalize()`, its segments are linked into the master as virtual
+datasets. Post-scan `rbscan resolve-geometry` writes `projections` and leaves
+`live_projections` untouched as a record of the geometry used during the live
+run.
 
 Series **`scan_poses`** (inline): the planned poses as
 `raybotic_scan_pose_interfaces/ScanPose`: `roi` in the world, `source` and

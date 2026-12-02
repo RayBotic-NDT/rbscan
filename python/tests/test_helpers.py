@@ -100,8 +100,23 @@ def test_projection_with_its_image(tmp_path):
             detector_position=z, detector_u=z, detector_v=z, pixel_size=np.zeros((1, 2)),
             voltage_kv=np.array([120.0]), current_ua=np.array([50.0]),
             flags=np.array([0], np.uint32)).append_to(acq.series("projections"))
-    p = rbscan.read_projection(rbscan.ScanReader(tmp_path), "acquisitions/ct_0", 0)
+        with acq.segmented_series("live_projections", flush_every=1) as lw:
+            sc.CtAcquisitionLiveProjections(
+                time=np.array([1]), image_index=np.array([1], np.uint64), source_position=z,
+                detector_position=z, detector_u=z, detector_v=z, pixel_size=np.zeros((1, 2)),
+                voltage_kv=np.array([118.0]), current_ua=np.array([50.0]),
+                flags=np.array([0], np.uint32)).append_to(lw)
+    reader = rbscan.ScanReader(tmp_path)
+    p = rbscan.read_projection(reader, "acquisitions/ct_0", 0)
     assert p.geometry["voltage_kv"] == 120.0
     assert p.image.tolist() == images[1].tolist()
     with pytest.raises(IndexError):
-        rbscan.read_projection(rbscan.ScanReader(tmp_path), "acquisitions/ct_0", 1)
+        rbscan.read_projection(reader, "acquisitions/ct_0", 1)
+
+    lp = rbscan.read_projection(reader, "acquisitions/ct_0", 0, series="live_projections")
+    assert lp.geometry["voltage_kv"] == 118.0
+    assert lp.image.tolist() == images[1].tolist()
+
+    live_s = rbscan.SeriesReader.open_segments(tmp_path, "acquisitions/ct_0", "live_projections")
+    cols = sc.CtAcquisitionLiveProjections.read(live_s)
+    assert len(cols) == 1 and cols.voltage_kv[0] == 118.0

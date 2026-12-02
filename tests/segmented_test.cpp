@@ -2,7 +2,11 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <cmath>
+#include <optional>
 #include <raybotic/scan/rbscan.hpp>
+#include <raybotic/scan/schema_helpers.hpp>
 #include <thread>
 #include <vector>
 
@@ -341,4 +345,302 @@ TEST(Segmented, BitshuffleLz4OddSizesAndAllReadPaths) {
     const auto scan = rs::ScanReader::open(dir.path());
     check(scan.node("sensors/detector_0").series("image"), "master");
     EXPECT_TRUE(rs::validate(dir.path()).ok()) << rs::to_text(rs::validate(dir.path()));
+}
+
+TEST(Segmented, LiveProjectionsConcurrentReadWrite) {
+    namespace sc = raybotic::scan::schemas;
+    constexpr std::uint64_t N = 50;
+    constexpr std::uint64_t seg_size = 17;  // exercises 2 segment rollovers (0, 1, 2)
+
+    auto make_row = [](std::uint64_t k) {
+        sc::ct_acquisition::LiveProjectionsRow r;
+        r.time_ns = static_cast<std::int64_t>(10'000'000 * (k + 1));
+        r.image_index = k;
+        r.scan_pose_index = k;
+        const double a = 0.05 * static_cast<double>(k);
+        const double c = std::cos(a);
+        const double s = std::sin(a);
+        r.source_position = {0.4 * c, 0.4 * s, 0.01 * static_cast<double>(k)};
+        r.detector_position = {-0.6 * c, -0.6 * s, -0.01 * static_cast<double>(k)};
+        r.detector_u = {-s, c, 0.0};
+        r.detector_v = {0.0, 0.0, -1.0};
+        r.pixel_size = {1.39e-4, 1.39e-4};
+        r.projection_matrix =
+            rs::projection_matrix(r.source_position, r.detector_position, r.detector_u,
+                                  r.detector_v, r.pixel_size[0], r.pixel_size[1], W, H);
+        r.voltage_kv = 120.0 + 0.25 * static_cast<double>(k);
+        r.current_ua = 80.0 + 0.5 * static_cast<double>(k);
+        r.integration_time_ms = 10.0;
+        r.flags = 0;
+        return r;
+    };
+
+    TempDir dir;
+
+    // Startup race: before any segment exists, open_segments() throws rs::Error.
+    EXPECT_THROW(
+        (void)rs::SeriesReader::open_segments(dir.path(), "sensors/detector_0", "image"),
+        rs::Error);
+    EXPECT_THROW((void)rs::SeriesReader::open_segments(dir.path(), "acquisitions/ct_0",
+                                                       "live_projections"),
+                 rs::Error);
+
+    std::atomic<bool> writer_ready{false};
+    std::atomic<bool> writer_finalizing{false};
+    std::atomic<std::uint64_t> read_before_finalize{0};
+    std::atomic<bool> saw_master_locked{false};
+    std::atomic<int> open_retries{0};
+    std::vector<sc::ct_acquisition::LiveProjectionsRow> live_rows;
+    std::vector<std::uint16_t> live_pixels;
+    std::string reader_error;
+
+    std::thread reader([&] {
+        try {
+            // Wait until the writer has created the scan (and verify master lock).
+            while (!writer_ready.load(std::memory_order_acquire)) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            try {
+                (void)rs::ScanReader::open(dir.path());
+            } catch (const rs::Error&) {
+                saw_master_locked.store(true, std::memory_order_relaxed);
+            }
+
+            std::optional<rs::SeriesReader> img_reader;
+            std::optional<rs::SeriesReader> geo_reader;
+            const auto deadline =
+                std::chrono::steady_clock::now() + std::chrono::seconds(30);
+            while (live_rows.size() < N && std::chrono::steady_clock::now() < deadline) {
+                if (!img_reader) {
+                    try {
+                        img_reader = rs::SeriesReader::open_segments(
+                            dir.path(), "sensors/detector_0", "image");
+                    } catch (const rs::Error&) {
+                        ++open_retries;
+                    }
+                } else {
+                    img_reader->refresh();
+                }
+                if (!geo_reader) {
+                    try {
+                        geo_reader = rs::SeriesReader::open_segments(
+                            dir.path(), "acquisitions/ct_0", "live_projections");
+                    } catch (const rs::Error&) {
+                        ++open_retries;
+                    }
+                } else {
+                    geo_reader->refresh();
+                }
+
+                if (img_reader && geo_reader) {
+                    const std::uint64_t g_avail = geo_reader->size();
+                    const std::uint64_t i_avail = img_reader->size();
+                    while (live_rows.size() < g_avail) {
+                        const std::uint64_t idx = live_rows.size();
+                        const auto rows = sc::ct_acquisition::read_live_projections_rows(
+                            *geo_reader, idx, 1);
+                        if (rows.size() != 1) {
+                            throw rs::Error("missing live_projections row " +
+                                            std::to_string(idx));
+                        }
+                        const auto& r = rows.front();
+                        if (r.image_index >= i_avail) break;  // wait for image flush
+                        const auto img = img_reader->read_sample("image", r.image_index);
+                        const auto px = img.values<std::uint16_t>();
+                        live_rows.push_back(r);
+                        live_pixels.push_back(px[5 * W + 9]);
+                        if (!writer_finalizing.load(std::memory_order_acquire)) {
+                            read_before_finalize.fetch_add(1, std::memory_order_relaxed);
+                        }
+                    }
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+        } catch (const std::exception& e) {
+            reader_error = e.what();
+        }
+    });
+
+    std::thread writer([&] {
+        auto scan = rs::ScanWriter::create(dir.path());
+        auto src = scan.add_node("source_0", "raybotic.xray_source",
+                                 {{"frame_id", std::string("scan_source")},
+                                  {"simulated", true},
+                                  {"voltage_min_kv", 20.0},
+                                  {"voltage_max_kv", 225.0},
+                                  {"current_max_ua", 1000.0},
+                                  {"power_max_w", 320.0}});
+        (void)src;
+        auto det =
+            scan.add_node("detector_0", "raybotic.xray_detector", detector_attributes());
+        sc::ct_acquisition::Attributes acq_attrs;
+        acq_attrs.type = "ct_scan";
+        acq_attrs.source = "sensors/source_0";
+        acq_attrs.detector = "sensors/detector_0";
+        acq_attrs.world_frame = "world";
+        auto acq = sc::ct_acquisition::add(scan, "ct_0", acq_attrs);
+
+        rs::SegmentOptions img_opt;
+        img_opt.segment_size = seg_size;
+        img_opt.swmr = true;
+        img_opt.flush_every = 1;
+        auto images =
+            det.segmented_series("image", {{"height", H}, {"width", W}}, img_opt);
+
+        rs::SegmentOptions geo_opt;
+        geo_opt.segment_size = seg_size;
+        geo_opt.swmr = true;
+        geo_opt.flush_every = 1;
+        auto live = acq.segmented_series("live_projections", {}, geo_opt);
+
+        writer_ready.store(true, std::memory_order_release);
+        // Brief pause so reader hits open_segments() retry & master lock before seg 0.
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+
+        for (std::uint64_t k = 0; k < N; ++k) {
+            const auto row = make_row(k);
+            const auto img = image(k);
+            images.append(row.time_ns, {{"image", rs::view(img.data(), {H, W})}});
+            sc::ct_acquisition::append(live, row);
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        writer_finalizing.store(true, std::memory_order_release);
+        scan.finalize();
+    });
+
+    writer.join();
+    reader.join();
+
+    ASSERT_TRUE(reader_error.empty()) << reader_error;
+    EXPECT_TRUE(saw_master_locked.load());
+    EXPECT_GT(open_retries.load(), 0);
+    // Nearly all samples should be observed live before finalize() starts
+    // (at most one flush behind during steady-state 10 ms cadence).
+    EXPECT_GE(read_before_finalize.load(), N - 2);
+    ASSERT_EQ(live_rows.size(), N);
+    ASSERT_EQ(live_pixels.size(), N);
+
+    // Check every row read live matches the written data across all fields.
+    for (std::uint64_t k = 0; k < N; ++k) {
+        const auto expected = make_row(k);
+        const auto& got = live_rows[k];
+        EXPECT_EQ(got.time_ns, expected.time_ns) << "row " << k;
+        EXPECT_EQ(got.image_index, expected.image_index) << "row " << k;
+        ASSERT_TRUE(got.scan_pose_index.has_value()) << "row " << k;
+        EXPECT_EQ(*got.scan_pose_index, *expected.scan_pose_index) << "row " << k;
+        EXPECT_EQ(got.source_position, expected.source_position) << "row " << k;
+        EXPECT_EQ(got.detector_position, expected.detector_position) << "row " << k;
+        EXPECT_EQ(got.detector_u, expected.detector_u) << "row " << k;
+        EXPECT_EQ(got.detector_v, expected.detector_v) << "row " << k;
+        EXPECT_EQ(got.pixel_size, expected.pixel_size) << "row " << k;
+        ASSERT_TRUE(got.projection_matrix.has_value()) << "row " << k;
+        EXPECT_EQ(*got.projection_matrix, *expected.projection_matrix) << "row " << k;
+        EXPECT_DOUBLE_EQ(got.voltage_kv, expected.voltage_kv) << "row " << k;
+        EXPECT_DOUBLE_EQ(got.current_ua, expected.current_ua) << "row " << k;
+        ASSERT_TRUE(got.integration_time_ms.has_value()) << "row " << k;
+        EXPECT_DOUBLE_EQ(*got.integration_time_ms, *expected.integration_time_ms)
+            << "row " << k;
+        EXPECT_EQ(got.flags, expected.flags) << "row " << k;
+        EXPECT_EQ(live_pixels[k], pixel(k, 5, 9)) << "row " << k;
+    }
+
+    // Segment rollovers created 3 segment files (0, 1, 2).
+    const auto geo_dir = dir.path() / "acquisitions" / "ct_0" / "live_projections";
+    EXPECT_TRUE(std::filesystem::exists(geo_dir / "seg_000002.h5"));
+    EXPECT_FALSE(std::filesystem::exists(geo_dir / "seg_000003.h5"));
+
+    // Post-finalize checks: master opens cleanly, complete() == true, data matches.
+    const auto scan = rs::ScanReader::open(dir.path());
+    EXPECT_TRUE(scan.complete());
+    const auto acq_node = scan.node("acquisitions/ct_0");
+    EXPECT_TRUE(acq_node.has_series("live_projections"));
+    const auto master_rows = sc::ct_acquisition::read_live_projections_rows(acq_node);
+    ASSERT_EQ(master_rows.size(), N);
+    const auto master_imgs = scan.node("sensors/detector_0")
+                                 .series("image")
+                                 .read("image")
+                                 .values<std::uint16_t>();
+    for (std::uint64_t k = 0; k < N; ++k) {
+        EXPECT_EQ(master_rows[k].time_ns, live_rows[k].time_ns);
+        EXPECT_EQ(master_rows[k].image_index, live_rows[k].image_index);
+        EXPECT_EQ(master_rows[k].source_position, live_rows[k].source_position);
+        EXPECT_EQ(master_rows[k].detector_position, live_rows[k].detector_position);
+        EXPECT_EQ(master_rows[k].detector_u, live_rows[k].detector_u);
+        EXPECT_EQ(master_rows[k].detector_v, live_rows[k].detector_v);
+        EXPECT_EQ(master_rows[k].pixel_size, live_rows[k].pixel_size);
+        EXPECT_EQ(master_rows[k].projection_matrix, live_rows[k].projection_matrix);
+        EXPECT_EQ(master_rows[k].voltage_kv, live_rows[k].voltage_kv);
+        EXPECT_EQ(master_rows[k].current_ua, live_rows[k].current_ua);
+        EXPECT_EQ(master_rows[k].flags, live_rows[k].flags);
+        EXPECT_EQ(master_imgs[k * H * W + 5 * W + 9], live_pixels[k]);
+    }
+
+    const auto report = rs::validate(dir.path());
+    EXPECT_TRUE(report.ok()) << rs::to_text(report);
+    EXPECT_EQ(report.count(rs::Severity::Warning), 0u) << rs::to_text(report);
+}
+
+TEST(Segmented, MultiFieldSwmrHeterogeneousChunkSizesAndFlushVisibility) {
+    namespace sc = raybotic::scan::schemas;
+    TempDir dir;
+    auto scan = rs::ScanWriter::create(dir.path());
+    sc::ct_acquisition::Attributes acq_attrs;
+    acq_attrs.type = "ct_scan";
+    acq_attrs.source = "sensors/source_0";
+    acq_attrs.detector = "sensors/detector_0";
+    acq_attrs.world_frame = "world";
+    auto acq = sc::ct_acquisition::add(scan, "ct_0", acq_attrs);
+
+    // Small chunk_bytes gives different chunk_samples per field (e.g. 96B
+    // projection_matrix -> 2 samples/chunk, 24B source_position -> 10, 4B flags -> 15).
+    rs::SegmentOptions opt;
+    opt.segment_size = 15;
+    opt.chunk_bytes = 256;
+    opt.swmr = true;
+    opt.flush_every = 1;
+    auto live = acq.segmented_series("live_projections", {}, opt);
+
+    std::optional<rs::SeriesReader> reader;
+    for (std::uint64_t k = 0; k < 35; ++k) {
+        const double kd = static_cast<double>(k);
+        sc::ct_acquisition::LiveProjectionsRow r;
+        r.time_ns = static_cast<std::int64_t>(1000 * (k + 1));
+        r.image_index = k;
+        r.source_position = {1.0 * kd, 2.0 * kd, 3.0 * kd};
+        r.detector_position = {-1.0 * kd, -2.0 * kd, -3.0 * kd};
+        r.detector_u = {1.0, 0.0, 0.0};
+        r.detector_v = {0.0, 1.0, 0.0};
+        r.pixel_size = {1e-4, 2e-4};
+        r.voltage_kv = 100.0 + kd;
+        r.current_ua = 50.0 + kd;
+        r.flags = static_cast<std::uint32_t>(k % 4);
+        sc::ct_acquisition::append(live, r);
+        live.flush();
+
+        if (!reader) {
+            reader = rs::SeriesReader::open_segments(dir.path(), "acquisitions/ct_0",
+                                                     "live_projections");
+        } else {
+            reader->refresh();
+        }
+        // Immediately after flush(), sample k must be visible with complete fields.
+        ASSERT_EQ(reader->size(), k + 1) << "sample " << k;
+        const auto rows = sc::ct_acquisition::read_live_projections_rows(*reader, k, 1);
+        ASSERT_EQ(rows.size(), 1u) << "sample " << k;
+        EXPECT_EQ(rows[0].time_ns, r.time_ns) << "sample " << k;
+        EXPECT_EQ(rows[0].image_index, r.image_index) << "sample " << k;
+        EXPECT_EQ(rows[0].source_position, r.source_position) << "sample " << k;
+        EXPECT_EQ(rows[0].detector_position, r.detector_position) << "sample " << k;
+        EXPECT_EQ(rows[0].pixel_size, r.pixel_size) << "sample " << k;
+        EXPECT_DOUBLE_EQ(rows[0].voltage_kv, r.voltage_kv) << "sample " << k;
+        EXPECT_DOUBLE_EQ(rows[0].current_ua, r.current_ua) << "sample " << k;
+        EXPECT_EQ(rows[0].flags, r.flags) << "sample " << k;
+    }
+    scan.finalize();
+    const auto finalized = rs::ScanReader::open(dir.path());
+    EXPECT_TRUE(finalized.complete());
+    EXPECT_EQ(sc::ct_acquisition::read_live_projections_rows(
+                  finalized.node("acquisitions/ct_0"))
+                  .size(),
+              35u);
 }

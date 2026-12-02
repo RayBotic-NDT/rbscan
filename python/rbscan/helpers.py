@@ -309,13 +309,21 @@ class Projection:
     image: np.ndarray
 
 
-def read_projection(scan, acquisition: str, index: int) -> Projection:
-    """Row `index` of an acquisition's projections with the detector image it
-    refers to (image_index into the detector node the acquisition names)."""
+def read_projection(scan, acquisition: str, index: int,
+                    series: str = "projections") -> Projection:
+    """Row `index` of an acquisition's projections (or live_projections) with
+    the detector image it refers to (image_index into the detector node the
+    acquisition names)."""
     acq = scan[acquisition]
-    rows = sc.CtAcquisitionProjections.read(acq, index, 1)
+    if series == "projections":
+        cls = sc.CtAcquisitionProjections
+    elif series == "live_projections":
+        cls = sc.CtAcquisitionLiveProjections
+    else:
+        raise ValueError(f"series must be 'projections' or 'live_projections', got {series!r}")
+    rows = cls.read(acq, index, 1)
     if len(rows) != 1:
-        raise IndexError(f"{acquisition}: no projection {index}")
+        raise IndexError(f"{acquisition}: no projection {index} in {series}")
     geometry = {k: getattr(rows, k)[0].tolist() for k in _names(rows)}
     detector = sc.CtAcquisition.read(acq).detector
     image = scan[detector]["image"].read_sample("image", int(geometry["image_index"]))

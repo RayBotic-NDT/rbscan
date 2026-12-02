@@ -221,19 +221,30 @@ void write_chunk(hid_t dataset, const FieldLayout& field, std::uint64_t chunk_in
     h5::Lock lock(h5::mutex());
     const auto rank = field.sample_shape.size() + 1;
     const Shape current = h5::extent(dataset);
-    if (extent > current[0]) {
+    std::vector<hsize_t> offset(rank, 0);
+    offset[0] = chunk_index * field.chunk_samples;
+    auto grow = [&] {
+        if (extent <= current[0]) return;
         std::vector<hsize_t> dims(rank);
         dims[0] = extent;
         for (std::size_t i = 0; i < field.sample_shape.size(); ++i) {
             dims[i + 1] = field.sample_shape[i];
         }
         h5::check(H5Dset_extent(dataset, dims.data()), "H5Dset_extent");
+    };
+    if (offset[0] < current[0]) {
+        // Rewriting a partial chunk: write the updated chunk before growing
+        // the extent so SWMR readers never see the new extent with old bytes.
+        h5::check(H5Dwrite_chunk(dataset, H5P_DEFAULT, 0, offset.data(), encoded.size(),
+                                 encoded.data()),
+                  "H5Dwrite_chunk " + field.name);
+        grow();
+    } else {
+        grow();
+        h5::check(H5Dwrite_chunk(dataset, H5P_DEFAULT, 0, offset.data(), encoded.size(),
+                                 encoded.data()),
+                  "H5Dwrite_chunk " + field.name);
     }
-    std::vector<hsize_t> offset(rank, 0);
-    offset[0] = chunk_index * field.chunk_samples;
-    h5::check(H5Dwrite_chunk(dataset, H5P_DEFAULT, 0, offset.data(), encoded.size(),
-                             encoded.data()),
-              "H5Dwrite_chunk " + field.name);
 }
 
 }  // namespace raybotic::scan::detail

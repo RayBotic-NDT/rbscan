@@ -58,10 +58,13 @@ def _append_columns(obj, writer) -> None:
 
 
 def _read_columns(cls, node, start: int, count: int | None):
-    if cls.NAME not in node.series_names:
-        return cls(**{f.name: np.empty(0) for f in dataclasses.fields(cls)
-                      if f.default is dataclasses.MISSING})
-    series = node[cls.NAME]
+    if hasattr(node, "series_names"):
+        if cls.NAME not in node.series_names:
+            return cls(**{f.name: np.empty(0) for f in dataclasses.fields(cls)
+                          if f.default is dataclasses.MISSING})
+        series = node[cls.NAME]
+    else:
+        series = node
     values = {"time": series.time(start, count)}
     for f in dataclasses.fields(cls):
         if f.name != "time":
@@ -828,6 +831,64 @@ class CtAcquisitionProjections:
 
 
 CtAcquisition.SERIES["projections"] = CtAcquisitionProjections
+
+@dataclass
+class CtAcquisitionLiveProjections:
+    """Series 'live_projections' of raybotic.ct_acquisition/1 (segmented), as columns.
+
+    Live projection geometry written during recording for concurrent SWMR reading; one
+    row per projection, time = exposure time.
+
+    Every column is a numpy array [count, *sample_shape]; optional columns
+    left None are not written.
+    """
+
+    SCHEMA: ClassVar[str] = "raybotic.ct_acquisition/1"
+    NAME: ClassVar[str] = "live_projections"
+    STORAGE: ClassVar[str] = "segmented"
+    #: Time stamps, int64 ns since the Unix epoch.
+    time: np.ndarray
+    #: Sample index in the detector's image series
+    image_index: np.ndarray
+    #: Focal spot. [m]. shape [3]
+    source_position: np.ndarray
+    #: Centre of the image (between pixels width/2-0.5 and height/2-0.5). [m]. shape [3]
+    detector_position: np.ndarray
+    #: Unit vector along increasing column index. shape [3]
+    detector_u: np.ndarray
+    #: Unit vector along increasing row index. shape [3]
+    detector_v: np.ndarray
+    #: Binned pixel size u, v. [m]. shape [2]
+    pixel_size: np.ndarray
+    #: [kV]
+    voltage_kv: np.ndarray
+    #: [uA]
+    current_ua: np.ndarray
+    #: Bit 0 invalid, bit 1 geometry interpolated, bit 2 robot unreachable, bit 3 emission
+    #: unstable
+    flags: np.ndarray
+    #: Row in scan_poses
+    scan_pose_index: np.ndarray | None = None
+    #: World point (m) to pixel (column, row). shape [3, 4]
+    projection_matrix: np.ndarray | None = None
+    #: [ms]
+    integration_time_ms: np.ndarray | None = None
+
+    def __len__(self) -> int:
+        return len(self.time)
+
+    def append_to(self, writer) -> None:
+        """Writes every sample to a SeriesWriter or SegmentedSeriesWriter."""
+        _append_columns(self, writer)
+
+    @classmethod
+    def read(cls, node, start: int = 0, count: int | None = None) -> "CtAcquisitionLiveProjections":
+        """Samples [start, start + count) of a NodeReader's series (empty
+        columns when the node has none)."""
+        return _read_columns(cls, node, start, count)
+
+
+CtAcquisition.SERIES["live_projections"] = CtAcquisitionLiveProjections
 
 
 @dataclass
@@ -2673,6 +2734,7 @@ __all__ += [
     "CameraImage",
     "CtAcquisitionScanPoses",
     "CtAcquisitionProjections",
+    "CtAcquisitionLiveProjections",
     "DepthCameraDepth",
     "EzrtImportHeaders",
     "ForceTorqueWrench",

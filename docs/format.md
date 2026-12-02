@@ -207,8 +207,22 @@ sample flushed before the crash is kept. Run it only once no process writes the
 scan any more (HDF5 file locking refuses it while the writer is alive).
 
 While the master is open for writing, other processes cannot open it (HDF5
-file locking). To follow a recording live, use
-`SeriesReader::open_segments(scan_dir, node_path, series)` and `refresh()`.
+file locking). To follow a recording live (for example, live CT reconstruction
+reading `sensors/detector_0/image` and `acquisitions/ct_0/live_projections`),
+configure the writers with `SegmentOptions::swmr = true` (the default) and
+`flush_every = 1` (or call `flush()` after each sample). The reader opens each
+segmented series directly without touching the master:
+
+```cpp
+// Retry on raybotic::scan::Error until the writer creates the first segment.
+auto images = SeriesReader::open_segments(scan_dir, "sensors/detector_0", "image");
+auto live   = SeriesReader::open_segments(scan_dir, "acquisitions/ct_0", "live_projections");
+```
+
+and polls `refresh()` to pick up newly flushed samples and segment rollovers.
+Once `ScanWriter::finalize()` finishes, `ScanReader::open(scan_dir)` succeeds
+with `complete() == true` and all segmented series are linked into the master
+via virtual datasets.
 
 ### Editing a finished scan
 

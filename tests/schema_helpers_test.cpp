@@ -192,17 +192,39 @@ TEST(SchemaHelpers, ProjectionWithItsImage) {
         row.image_index = 1;
         row.voltage_kv = 120.0;
         sc::ct_acquisition::append(projections, row);
+
+        auto live = scan.node("acquisitions/ct_0").segmented_series("live_projections");
+        sc::ct_acquisition::LiveProjectionsRow lrow;
+        lrow.time_ns = 1;
+        lrow.image_index = 1;
+        lrow.voltage_kv = 118.0;
+        sc::ct_acquisition::append(live, lrow);
         scan.finalize();
     }
     const auto scan = rs::ScanReader::open(dir.path());
-    const auto p =
-        sc::ct_acquisition::read_projection(scan, scan.node("acquisitions/ct_0"), 0);
+    const auto acq_node = scan.node("acquisitions/ct_0");
+    const auto p = sc::ct_acquisition::read_projection(scan, acq_node, 0);
     EXPECT_EQ(p.geometry.image_index, 1u);
     EXPECT_DOUBLE_EQ(p.geometry.voltage_kv, 120.0);
     EXPECT_EQ(p.image.values<std::uint16_t>()[5], 8u);
-    EXPECT_THROW((void)sc::ct_acquisition::read_projection(
-                     scan, scan.node("acquisitions/ct_0"), 1),
+    EXPECT_THROW((void)sc::ct_acquisition::read_projection(scan, acq_node, 1), rs::Error);
+
+    const auto lp = sc::ct_acquisition::read_live_projection(scan, acq_node, 0);
+    EXPECT_EQ(lp.geometry.image_index, 1u);
+    EXPECT_DOUBLE_EQ(lp.geometry.voltage_kv, 118.0);
+    EXPECT_EQ(lp.image.values<std::uint16_t>()[5], 8u);
+    EXPECT_THROW((void)sc::ct_acquisition::read_live_projection(scan, acq_node, 1),
                  rs::Error);
+
+    // Direct SeriesReader::open_segments() overload (for live SWMR reading).
+    const auto live_s = rs::SeriesReader::open_segments(dir.path(), "acquisitions/ct_0",
+                                                        "live_projections");
+    const auto img_s =
+        rs::SeriesReader::open_segments(dir.path(), "sensors/detector_0", "image");
+    const auto lp2 = sc::ct_acquisition::read_live_projection(live_s, img_s, 0);
+    EXPECT_EQ(lp2.geometry.image_index, 1u);
+    EXPECT_DOUBLE_EQ(lp2.geometry.voltage_kv, 118.0);
+    EXPECT_EQ(lp2.image.values<std::uint16_t>()[5], 8u);
 }
 
 TEST(SchemaHelpers, CalibrationPosesAndSpheres) {
