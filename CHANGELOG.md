@@ -11,6 +11,10 @@ library release can read every format version with the same major number
 
 ## [Unreleased]
 
+## [0.3.7] - 2026-12-07
+
+Writes and reads format version 1.0.
+
 ### Added
 
 - `raybotic.xray_detector/1` optional attribute `deleted_images` (uint64
