@@ -61,6 +61,7 @@ struct SegmentOptions {
     FieldTypes dtypes{};
     CompressionOptions compression{};
     /// Compression threads of this writer; 0 = half the hardware threads.
+    /// Clamped to at most twice the hardware threads.
     unsigned threads{0};
     /// Chunks waiting for compression or for the disk before append() blocks.
     std::size_t max_pending{64};

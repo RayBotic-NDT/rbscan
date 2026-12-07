@@ -14,8 +14,11 @@ add_executable(rbscan_tests
     schema_api_test.cpp
     schema_helpers_test.cpp
     segmented_test.cpp
+    thread_pool_test.cpp
     tools_test.cpp)
 target_link_libraries(rbscan_tests PRIVATE rbscan::rbscan GTest::gtest_main rbscan::warnings)
+# thread_pool_test.cpp tests the header-only internal pool directly.
+target_include_directories(rbscan_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
 
 include(GoogleTest)
 gtest_discover_tests(rbscan_tests DISCOVERY_MODE PRE_TEST)

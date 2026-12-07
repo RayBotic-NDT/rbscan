@@ -11,6 +11,12 @@ library release can read every format version with the same major number
 
 ## [Unreleased]
 
+### Fixed
+
+- `SegmentOptions::threads` (and every internal thread pool) is clamped to at
+  most twice the hardware threads. A bogus value such as `-1` read as unsigned
+  (4294967295) used to start billions of threads and stall the whole machine.
+
 ## [0.3.4] - 2026-12-02
 
 Writes and reads format version 1.0.

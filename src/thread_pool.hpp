@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <condition_variable>
 #include <deque>
 #include <functional>
@@ -10,11 +11,26 @@
 
 namespace raybotic::scan::detail {
 
+/// Most threads a pool starts: twice the hardware threads (16 when unknown).
+/// More only adds context switches, and a bogus request (e.g. -1 read as
+/// unsigned = 4294967295) must not try to start billions of threads.
+inline unsigned max_pool_threads() {
+    const unsigned hw = std::thread::hardware_concurrency();
+    return hw == 0 ? 16u : std::max(1u, hw * 2u);
+}
+
+/// Thread count a pool really starts for a request: at least 1, at most
+/// max_pool_threads().
+inline unsigned clamp_pool_threads(unsigned requested) {
+    return std::clamp(requested, 1u, max_pool_threads());
+}
+
 /// Fixed-size pool for chunk compression.
 class ThreadPool {
   public:
     explicit ThreadPool(unsigned threads) {
-        if (threads == 0) threads = 1;
+        threads = clamp_pool_threads(threads);
+        workers_.reserve(threads);
         for (unsigned i = 0; i < threads; ++i) {
             workers_.emplace_back([this] { run(); });
         }
@@ -28,6 +44,9 @@ class ThreadPool {
         cv_.notify_all();
         for (auto& w : workers_) w.join();
     }
+
+    /// Number of worker threads.
+    std::size_t size() const { return workers_.size(); }
 
     ThreadPool(const ThreadPool&) = delete;
     ThreadPool& operator=(const ThreadPool&) = delete;
