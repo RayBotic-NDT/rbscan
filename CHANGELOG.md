@@ -11,6 +11,10 @@ library release can read every format version with the same major number
 
 ## [Unreleased]
 
+## [0.3.6] - 2026-12-07
+
+Writes and reads format version 1.0. (0.3.5 is skipped: the version follows the RayBotic Projection Viewer again.)
+
 ### Fixed
 
 - `SegmentOptions::threads` (and every internal thread pool) is clamped to at
