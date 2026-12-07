@@ -125,8 +125,9 @@ CompactResult compact(const fs::path& scan) {
         // refusing it. A writer of the scan here would keep the replaced
         // master open (on Linux the rename succeeds and its writes are lost).
         if (H5Fget_obj_count(old.get(), H5F_OBJ_FILE) > 1) {
-            throw Error("cannot compact the scan while it is open in this process; "
-                        "close every reader or writer of it first");
+            throw Error(
+                "cannot compact the scan while it is open in this process; "
+                "close every reader or writer of it first");
         }
         h5::Id fresh = h5::create_file(detail::utf8(temp), true, false);
         copy_attributes(old.get(), fresh.get());
