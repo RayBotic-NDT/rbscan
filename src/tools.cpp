@@ -371,6 +371,21 @@ class Validator {
         }
         if (schema.name == "raybotic.transform") check_transform(node);
         if (schema.name == "raybotic.ct_acquisition") check_acquisition(scan, node);
+        if (schema.name == "raybotic.xray_detector") check_deleted_images(node);
+    }
+
+    void check_deleted_images(const NodeReader& node) {
+        const auto deleted = deleted_images(node);
+        if (deleted.empty()) return;
+        const std::uint64_t images =
+            node.has_series("image") ? node.series("image").size() : 0;
+        const auto beyond = std::count_if(deleted.begin(), deleted.end(),
+                                          [&](std::uint64_t i) { return i >= images; });
+        if (beyond > 0) {
+            warning(node.path(), std::to_string(beyond) + " deleted_images beyond the " +
+                                     std::to_string(images) + " images");
+        }
+        info(node.path(), std::to_string(deleted.size()) + " images marked deleted");
     }
 
     void check_attributes(const NodeReader& node) {

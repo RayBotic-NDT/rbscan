@@ -4,6 +4,8 @@
     python -m rbscan validate <scan> [--json] [--no-values] [--time-tolerance S]
     python -m rbscan resolve-geometry <scan> [--acquisition NAME] [--overwrite] ...
     python -m rbscan rebuild <scan>
+    python -m rbscan remove <scan> <node>... [--no-compact]
+    python -m rbscan compact <scan>
     python -m rbscan schemas [ID]
 """
 
@@ -46,6 +48,14 @@ def _parser() -> argparse.ArgumentParser:
     reb = sub.add_parser("rebuild", help="relink segments and mark the scan complete")
     reb.add_argument("scan")
 
+    rem = sub.add_parser("remove", help="remove nodes with their segment files, then compact")
+    rem.add_argument("scan")
+    rem.add_argument("nodes", nargs="+", metavar="node")
+    rem.add_argument("--no-compact", action="store_true")
+
+    com = sub.add_parser("compact", help="rewrite the master file without its free space")
+    com.add_argument("scan")
+
     sch = sub.add_parser("schemas", help="list schemas, or print one as JSON")
     sch.add_argument("id", nargs="?")
     return p
@@ -82,6 +92,18 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "rebuild":
             rbscan.ScanWriter.rebuild(args.scan)
             print(f"relinked {args.scan}")
+            return 0
+        if args.command == "remove":
+            r = rbscan.remove_nodes(args.scan, args.nodes, compact=not args.no_compact)
+            for n in r["removed"]:
+                print(f"removed {n}")
+            print(f"segment files: {r['segment_bytes']} bytes freed")
+            if not args.no_compact:
+                print(f"master: {r['master_bytes_before']} -> {r['master_bytes_after']} bytes")
+            return 0
+        if args.command == "compact":
+            r = rbscan.compact(args.scan)
+            print(f"master: {r['bytes_before']} -> {r['bytes_after']} bytes")
             return 0
         if args.command == "schemas":
             if args.id:

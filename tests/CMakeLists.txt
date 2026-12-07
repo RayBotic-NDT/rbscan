@@ -13,6 +13,7 @@ add_executable(rbscan_tests
     scan_test.cpp
     schema_api_test.cpp
     schema_helpers_test.cpp
+    remove_test.cpp
     segmented_test.cpp
     thread_pool_test.cpp
     tools_test.cpp)

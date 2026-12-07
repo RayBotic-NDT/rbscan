@@ -6375,6 +6375,11 @@ struct Attributes {
     std::optional<std::uint8_t> bit_depth;
     /// e.g. CsI 600um
     std::optional<std::string> scintillator;
+    /// Sample indices of the image series that a user deleted (sorted, no duplicates).
+    /// The images stay in the segment files, but readers that list projections (viewers,
+    /// reconstructions) leave them out, as if they were not recorded. Clearing the list
+    /// restores them
+    std::optional<std::vector<std::uint64_t>> deleted_images;
     /// Attributes the schema does not declare (kept on read, written back).
     scan::Attributes extra;
 
@@ -6392,6 +6397,7 @@ struct Attributes {
         out["pixel_pitch_v_um"] = detail::to_value(pixel_pitch_v_um);
         if (bit_depth) out["bit_depth"] = detail::to_value(*bit_depth);
         if (scintillator) out["scintillator"] = detail::to_value(*scintillator);
+        if (deleted_images) out["deleted_images"] = detail::to_value(*deleted_images);
         return out;
     }
     /// Throws Error for a missing required attribute or a wrong type.
@@ -6423,6 +6429,9 @@ struct Attributes {
                 a.bit_depth = detail::from_value<std::uint8_t>(value, schema_id, key);
             } else if (key == "scintillator") {
                 a.scintillator = detail::from_value<std::string>(value, schema_id, key);
+            } else if (key == "deleted_images") {
+                a.deleted_images =
+                    detail::from_value<std::vector<std::uint64_t>>(value, schema_id, key);
             } else {
                 a.extra.emplace(key, value);
             }

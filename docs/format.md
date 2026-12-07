@@ -234,6 +234,28 @@ inline series go on: `series(name)` resumes appending after the last sample
 (times must not decrease), with the series' stored types, chunking and
 compression. It takes no new series and no segmented ones.
 
+**Removing nodes.** HDF5 never gives the space of an unlinked object back, and
+`ScanWriter::remove_node` refuses nodes with segment files (`finalize()` would
+link them in again). `remove_nodes(scan, paths)` (`rbscan remove`) removes
+nodes for good: it first moves each node folder aside into a hidden folder
+(`.rbscan_removed_<uuid>`, never linked in), so a segment file that another
+process holds open stops it before the master changes, then unlinks the nodes,
+deletes the folders and compacts the master. `compact(scan)` (`rbscan
+compact`) alone rewrites the master into `scan.rbscan.h5.compact.tmp` - root
+and categories by hand, so nodes keep their creation order, nodes with
+`H5Ocopy`, virtual datasets linked again - and renames it over the master.
+References to a removed node (e.g. a reconstruction run's `volume`) are the
+caller's business: remove or update those nodes in the same call or before.
+
+**Deleted projections.** A detector's `deleted_images` attribute
+(`raybotic.xray_detector/1`, uint64 array) lists sample indices of its `image`
+series that a user deleted. The images stay in the segment files; readers that
+list projections leave out every acquisition row whose `image_index` is
+listed, before any step or count is applied, as if the image had not been
+recorded. Clearing the list (an empty array) restores them.
+`deleted_images(node)` reads it sorted and unique; `rbscan validate` reports
+how many there are and warns about indices beyond the series.
+
 ## Schemas
 
 A schema is a JSON object. The built-in ones are in [`schemas/`](../schemas)

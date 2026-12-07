@@ -1,16 +1,19 @@
 #pragma once
 
-// Utilities on whole scans: summary (info), consistency checks (validate) and
-// the projection geometry resolved from the recorded frames.
+// Utilities on whole scans: summary (info), consistency checks (validate),
+// removing nodes and compacting the master, and the projection geometry
+// resolved from the recorded frames.
 
 #include <array>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "raybotic/scan/export.hpp"
+#include "raybotic/scan/reader.hpp"
 #include "raybotic/scan/schema.hpp"
 #include "raybotic/scan/types.hpp"
 
@@ -108,6 +111,56 @@ struct ValidateOptions {
                                                    const ValidateOptions& options = {});
 [[nodiscard]] RBSCAN_API std::string to_text(const ValidationReport& report);
 [[nodiscard]] RBSCAN_API std::string to_json(const ValidationReport& report);
+
+// ---------------------------------------------------------------------------
+// remove and compact
+
+/// Defined while remove_nodes(), compact() and deleted_images() exist, so a
+/// consumer can build against older releases too.
+#define RBSCAN_HAS_REMOVE_NODES 1
+
+struct CompactResult {
+    std::uint64_t bytes_before{0};  ///< master file size before
+    std::uint64_t bytes_after{0};   ///< and after
+};
+
+/// Rewrites the master file without its free space: HDF5 never gives back the
+/// space of a removed node or a replaced attribute. Every object is copied
+/// into a new file next to the master, which then replaces it (rename), so a
+/// failure leaves the old master as it was. Groups keep their creation
+/// order; virtual datasets are linked again to the segments on disk.
+/// Segment files stay as they are. The scan must not be open elsewhere.
+RBSCAN_API CompactResult compact(const std::filesystem::path& scan);
+
+struct RemoveOptions {
+    /// Compact the master afterwards (compact()).
+    bool compact{true};
+};
+
+struct RemoveResult {
+    std::vector<std::string> removed;  ///< node paths
+    std::uint64_t segment_bytes{0};    ///< size of the deleted segment files
+    CompactResult master;              ///< zero when not compacted
+};
+
+/// Removes nodes for good: the node in the master, its folder with every
+/// segment file, then (RemoveOptions::compact) the master's free space.
+/// Each node folder is first moved aside, so a segment file that another
+/// process holds open stops the removal before the master changes. Throws for
+/// a path that is not a node; nothing is removed then. The scan must not be
+/// open elsewhere.
+RBSCAN_API RemoveResult remove_nodes(const std::filesystem::path& scan,
+                                     const std::vector<std::string>& paths,
+                                     const RemoveOptions& options = {});
+
+/// The detector attribute listing deleted images (raybotic.xray_detector/1).
+inline constexpr std::string_view deleted_images_attribute = "deleted_images";
+
+/// Sample indices of the detector's image series a user deleted, sorted and
+/// unique; empty without the attribute. Readers that list projections leave
+/// out the acquisition rows whose image_index is listed.
+[[nodiscard]] RBSCAN_API std::vector<std::uint64_t> deleted_images(
+    const NodeReader& detector);
 
 // ---------------------------------------------------------------------------
 // frames and geometry

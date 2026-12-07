@@ -2444,6 +2444,11 @@ class XrayDetector:
     bit_depth: int | None = None
     #: e.g. CsI 600um
     scintillator: str | None = None
+    #: Sample indices of the image series that a user deleted (sorted, no duplicates). The
+    #: images stay in the segment files, but readers that list projections (viewers,
+    #: reconstructions) leave them out, as if they were not recorded. Clearing the list
+    #: restores them
+    deleted_images: list[int] | None = None
     #: Attributes the schema does not declare.
     extra: dict[str, Any] = field(default_factory=dict)
 

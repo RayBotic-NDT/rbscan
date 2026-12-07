@@ -9,7 +9,12 @@
     "pixel_pitch_u_um": { "dtype": "float64", "required": true, "units": "um", "description": "Unbinned pitch along columns (x)." },
     "pixel_pitch_v_um": { "dtype": "float64", "required": true, "units": "um", "description": "Unbinned pitch along rows (-y)." },
     "bit_depth": { "dtype": "uint8", "units": "bit" },
-    "scintillator": { "dtype": "string", "description": "e.g. CsI 600um." }
+    "scintillator": { "dtype": "string", "description": "e.g. CsI 600um." },
+    "deleted_images": {
+      "dtype": "uint64",
+      "array": true,
+      "description": "Sample indices of the image series that a user deleted (sorted, no duplicates). The images stay in the segment files, but readers that list projections (viewers, reconstructions) leave them out, as if they were not recorded. Clearing the list restores them."
+    }
   },
   "series": {
     "image": {

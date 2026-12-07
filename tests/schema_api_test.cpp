@@ -2125,6 +2125,7 @@ TEST(SchemaApi, XrayDetectorRoundTrips) {
     a.pixel_pitch_v_um = 9.25;
     a.bit_depth = std::uint8_t{2};
     a.scintillator = std::string("v11");
+    a.deleted_images = std::vector<std::uint64_t>{std::uint64_t{14}, std::uint64_t{15}};
     a.extra["custom_note"] = std::string("kept");
     auto scan = rs::ScanWriter::create(dir.path());
     auto written = sc::xray_detector::add(scan, "n0", a);

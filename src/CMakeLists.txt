@@ -9,6 +9,7 @@ add_library(rbscan SHARED
     internal.cpp
     raw_file.cpp
     reader.cpp
+    remove.cpp
     schema.cpp
     segmented_writer.cpp
     series_layout.cpp

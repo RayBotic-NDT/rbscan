@@ -6,6 +6,8 @@
 //          [--detector <node>] [--world <frame>] [--source-frame <frame>]
 //          [--detector-frame <frame>] [--no-matrix] [--overwrite]
 //   rbscan rebuild <scan>
+//   rbscan remove <scan> <node>... [--no-compact]
+//   rbscan compact <scan>
 //   rbscan schemas [<id>]
 
 #include <cstdio>
@@ -31,6 +33,10 @@ commands:
       writes acquisitions/<name>/projections from frames, detector and source
   rebuild <scan>
       relinks all segments into the master and marks the scan complete
+  remove <scan> <node>... [--no-compact]
+      removes nodes with their segment files, then compacts the master
+  compact <scan>
+      rewrites the master file without its free space
   schemas [<id>]
       lists the registered schemas, or prints one as JSON
 )";
@@ -139,6 +145,32 @@ int main(int argc, char** argv) {
             const Args a = parse(argc, argv, {});
             rs::ScanWriter::rebuild(scan_arg(a));
             std::printf("relinked %s\n", scan_arg(a).c_str());
+            return 0;
+        }
+        if (command == "remove") {
+            const Args a = parse(argc, argv, {});
+            if (a.positional.size() < 2) throw rs::Error("no node to remove");
+            rs::RemoveOptions o;
+            o.compact = !a.has("--no-compact");
+            const std::vector<std::string> nodes(a.positional.begin() + 1,
+                                                 a.positional.end());
+            const auto r = rs::remove_nodes(scan_arg(a), nodes, o);
+            for (const auto& n : r.removed) std::printf("removed %s\n", n.c_str());
+            std::printf("segment files: %llu bytes freed\n",
+                        static_cast<unsigned long long>(r.segment_bytes));
+            if (o.compact) {
+                std::printf("master: %llu -> %llu bytes\n",
+                            static_cast<unsigned long long>(r.master.bytes_before),
+                            static_cast<unsigned long long>(r.master.bytes_after));
+            }
+            return 0;
+        }
+        if (command == "compact") {
+            const Args a = parse(argc, argv, {});
+            const auto r = rs::compact(scan_arg(a));
+            std::printf("master: %llu -> %llu bytes\n",
+                        static_cast<unsigned long long>(r.bytes_before),
+                        static_cast<unsigned long long>(r.bytes_after));
             return 0;
         }
         if (command == "schemas") {

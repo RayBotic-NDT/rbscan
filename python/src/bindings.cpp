@@ -705,6 +705,47 @@ PYBIND11_MODULE(_rbscan, m) {
         "image "
         "times and pixel pitch and the source state.");
     m.def(
+        "compact",
+        [](const std::filesystem::path& scan) {
+            rs::CompactResult r;
+            {
+                py::gil_scoped_release release;
+                r = rs::compact(scan);
+            }
+            py::dict out;
+            out["bytes_before"] = r.bytes_before;
+            out["bytes_after"] = r.bytes_after;
+            return out;
+        },
+        py::arg("scan"),
+        "Rewrites the master file without its free space; returns "
+        "{'bytes_before', 'bytes_after'}.");
+    m.def(
+        "remove_nodes",
+        [](const std::filesystem::path& scan, const std::vector<std::string>& paths,
+           bool compact) {
+            rs::RemoveOptions o;
+            o.compact = compact;
+            rs::RemoveResult r;
+            {
+                py::gil_scoped_release release;
+                r = rs::remove_nodes(scan, paths, o);
+            }
+            py::dict out;
+            out["removed"] = r.removed;
+            out["segment_bytes"] = r.segment_bytes;
+            out["master_bytes_before"] = r.master.bytes_before;
+            out["master_bytes_after"] = r.master.bytes_after;
+            return out;
+        },
+        py::arg("scan"), py::arg("paths"), py::arg("compact") = true,
+        "Removes nodes with their segment files, then compacts the master.");
+    m.def(
+        "deleted_images",
+        [](const rs::NodeReader& detector) { return rs::deleted_images(detector); },
+        py::arg("detector"),
+        "Sample indices of the detector's images a user deleted (sorted).");
+    m.def(
         "projection_matrix",
         [](const std::array<double, 3>& s, const std::array<double, 3>& d,
            const std::array<double, 3>& u, const std::array<double, 3>& v, double pu,

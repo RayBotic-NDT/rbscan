@@ -249,6 +249,8 @@ rbscan info D:/scans/part_42                 # Overview of nodes, series, sample
 rbscan validate D:/scans/part_42             # Schema, reference & integrity check (exit code 1 on error; --json for CI)
 rbscan resolve-geometry D:/scans/part_42     # Compute per-projection 3x4 matrices from recorded TF frames
 rbscan rebuild D:/scans/part_42              # Relink all segment files on disk after an interrupted recording
+rbscan remove D:/scans/part_42 volumes/reco  # Remove nodes with their segment files, then compact the master
+rbscan compact D:/scans/part_42              # Rewrite the master file without its free space
 rbscan schemas [raybotic.xray_detector]      # List built-in schemas or print a schema's JSON definition
 ```
 
@@ -258,6 +260,8 @@ rbscan schemas [raybotic.xray_detector]      # List built-in schemas or print a 
 | **`validate`** | Verifies all nodes against their embedded schemas (required attributes, dtypes, shapes, named dimensions), monotonic timestamps, VDS segment links, cross-node references, unit quaternions, and orthogonal detector axes without reading image payloads. |
 | **`resolve-geometry`** | Interpolates the recorded TF tree (`frames/*`, linear translation + quaternion slerp) to each projection timestamp and writes `acquisitions/<name>/projections` (source/detector positions, detector axes, 3×4 projection matrix, kV, µA, integration time, and validity flags). |
 | **`rebuild`** | Recovers a scan after a crashed or killed recording: clears the HDF5 status flags left in `scan.rbscan.h5`, scans the directory for `seg_*.h5` files, reconstructs missing node entries, and rebuilds the virtual datasets. Run it only when no process is writing the scan any more. |
+| **`remove`** | Removes nodes for good: moves their folders (segment files) aside, unlinks them in the master, deletes the folders and compacts the master. A segment file open elsewhere stops it before anything changes. `--no-compact` skips the compaction. |
+| **`compact`** | Rewrites `scan.rbscan.h5` without the space HDF5 keeps after removed nodes or replaced attributes (copy into a temporary file, then rename). Node order, attributes and virtual datasets stay. |
 
 All CLI operations are also exposed in C++ (`rs::summarize`, `rs::validate`, `rs::resolve_geometry`, `rs::FrameGraph`, `rs::projection_matrix`) and Python (`rbscan.info`, `rbscan.validate`, `rbscan.resolve_geometry`, `rbscan.FrameGraph`).
 

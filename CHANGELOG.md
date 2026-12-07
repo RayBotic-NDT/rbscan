@@ -11,6 +11,26 @@ library release can read every format version with the same major number
 
 ## [Unreleased]
 
+### Added
+
+- `raybotic.xray_detector/1` optional attribute `deleted_images` (uint64
+  array): sample indices of the `image` series a user deleted. The images stay
+  in the segment files; readers that list projections leave out the
+  acquisition rows whose `image_index` is listed (before step or count), and
+  an empty list restores them. `deleted_images(node)` (C++ and Python) reads
+  it sorted and unique; `rbscan validate` reports the count and warns about
+  indices beyond the series.
+- `remove_nodes(scan, paths)` / `rbscan remove <scan> <node>...`: removes
+  nodes for good, segment files included. Each node folder is moved aside
+  first, so a segment file open elsewhere stops the removal before the master
+  changes; then the master is compacted (`--no-compact` to skip).
+- `compact(scan)` / `rbscan compact <scan>`: rewrites the master file without
+  the space HDF5 keeps after removed nodes or replaced attributes, through a
+  temporary file and a rename. Node creation order, attributes and virtual
+  datasets are kept.
+- `RBSCAN_HAS_REMOVE_NODES` in `tools.hpp`, for consumers that also build
+  against older releases.
+
 ## [0.3.6] - 2026-12-07
 
 Writes and reads format version 1.0. (0.3.5 is skipped: the version follows the RayBotic Projection Viewer again.)
