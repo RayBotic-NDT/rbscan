@@ -11,6 +11,16 @@ library release can read every format version with the same major number
 
 ## [Unreleased]
 
+### Fixed
+
+- `compact()` refuses a scan that is open for writing in the same process
+  (also the compaction at the end of `remove_nodes()`). HDF5 shares such a
+  file instead of refusing it, and on Linux the rename succeeds, so the writer
+  kept the replaced master open and its later writes were lost. (On Linux a
+  reader in another process is not detected for the segment folders: close it
+  first.)
+- Linux build: a test failed with `-Werror=dangling-else` (GCC).
+
 ## [0.3.7] - 2026-12-07
 
 Writes and reads format version 1.0.

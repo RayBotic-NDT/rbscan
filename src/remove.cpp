@@ -111,7 +111,8 @@ CompactResult compact(const fs::path& scan) {
     fs::remove(temp, ec);
     try {
         h5::Lock lock(h5::mutex());
-        // Opened for writing: fails while anyone else has the scan open.
+        // Opened for writing: fails while another process has the scan open
+        // (HDF5 file locking).
         h5::Id old;
         try {
             old = h5::open_file(detail::utf8(master), H5F_ACC_RDWR);
@@ -119,6 +120,13 @@ CompactResult compact(const fs::path& scan) {
             throw Error(std::string("cannot open the scan for compacting; close every "
                                     "reader or writer of it first: ") +
                         e.what());
+        }
+        // In this process HDF5 shares a file open for writing instead of
+        // refusing it. A writer of the scan here would keep the replaced
+        // master open (on Linux the rename succeeds and its writes are lost).
+        if (H5Fget_obj_count(old.get(), H5F_OBJ_FILE) > 1) {
+            throw Error("cannot compact the scan while it is open in this process; "
+                        "close every reader or writer of it first");
         }
         h5::Id fresh = h5::create_file(detail::utf8(temp), true, false);
         copy_attributes(old.get(), fresh.get());
@@ -181,6 +189,9 @@ RemoveResult remove_nodes(const fs::path& scan, const std::vector<std::string>& 
                                     "every reader or writer of it first: ") +
                         e.what());
         }
+        // A reader of the scan in this process makes the open above fail. A
+        // writer here shares this file (HDF5): the removal goes through it.
+        // Only compact() must refuse a writer, as it replaces the file.
         for (const auto& p : unique) {
             if (p.empty() || p.front() == '/' || p.find("..") != std::string::npos ||
                 !h5::is_group(file.get(), p) ||
@@ -189,8 +200,9 @@ RemoveResult remove_nodes(const fs::path& scan, const std::vector<std::string>& 
                 throw Error("no node '" + p + "'");
             }
         }
-        // Node folders aside: a locked segment file fails the rename, and then
-        // nothing has changed yet.
+        // Node folders aside: on Windows a segment file open elsewhere fails the
+        // rename, and then nothing has changed yet. Linux allows the rename, so
+        // there the caller must make sure no other process reads the scan.
         for (const auto& p : unique) {
             const fs::path node_dir = dir / fs::path(p);
             std::error_code ec;

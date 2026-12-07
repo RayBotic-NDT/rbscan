@@ -205,6 +205,23 @@ TEST(Compact, RefusedWhileTheScanIsOpen) {
     EXPECT_NO_THROW((void)rs::compact(dir.path()));
 }
 
+// A reader in this process holds the master read-only; HDF5 then refuses the
+// read-write open of remove_nodes() and compact(), on every platform.
+TEST(RemoveNodes, RefusedWhileTheScanIsOpenForReadingInThisProcess) {
+    TempDir dir;
+    write_scan(dir.path());
+    {
+        auto reader = rs::ScanReader::open(dir.path());
+        rs::RemoveOptions keep;
+        keep.compact = false;
+        EXPECT_THROW((void)rs::remove_nodes(dir.path(), {"volumes/a"}, keep), rs::Error);
+        EXPECT_THROW((void)rs::compact(dir.path()), rs::Error);
+    }
+    EXPECT_TRUE(rs::validate(dir.path()).ok());
+    EXPECT_NO_THROW((void)rs::remove_nodes(dir.path(), {"volumes/a"}));
+    EXPECT_TRUE(rs::validate(dir.path()).ok());
+}
+
 TEST(DeletedImages, ReadSortedAndUniqueAndValidated) {
     TempDir dir;
     write_scan(dir.path());

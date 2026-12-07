@@ -13,7 +13,9 @@ TEST(ThreadPool, ClampsTheThreadCount) {
     const unsigned max = detail::max_pool_threads();
     EXPECT_GE(max, 1u);
     const unsigned hw = std::thread::hardware_concurrency();
-    if (hw != 0) EXPECT_EQ(max, hw * 2u);
+    if (hw != 0) {
+        EXPECT_EQ(max, hw * 2u);
+    }
 
     EXPECT_EQ(detail::clamp_pool_threads(0), 1u);
     EXPECT_EQ(detail::clamp_pool_threads(1), 1u);
