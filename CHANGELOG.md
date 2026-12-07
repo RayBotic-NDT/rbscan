@@ -11,6 +11,11 @@ library release can read every format version with the same major number
 
 ## [Unreleased]
 
+## [0.3.8] - 2026-12-07
+
+Writes and reads format version 1.0. Publishes what 0.3.7 could not: its Linux
+build failed, so only the Windows SDK of 0.3.7 was released.
+
 ### Fixed
 
 - `compact()` refuses a scan that is open for writing in the same process
